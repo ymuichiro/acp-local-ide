@@ -1,0 +1,35 @@
+[project]
+name = "acp-local-ide-tools"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "ty",
+    "vulture>=2.16",
+]
+
+[tool.ruff]
+extend-exclude = ["target", "third_party"]
+
+[tool.ty.src]
+include = ["scripts", "test"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ty.environment]
+extra-paths = ["scripts"]
+
+[tool.ruff.lint.per-file-ignores]
+# These tests bootstrap direct imports from the scripts directory.
+"test/test_lucide_provenance.py" = ["E402"]
+"test/test_macos_candidate.py" = ["E402"]
+"test/test_probe_copilot_interactions.py" = ["E402"]
+"test/test_windows_candidate.py" = ["E402"]
+
+[tool.vulture]
+paths = ["scripts", "test"]
+min_confidence = 80
+sort_by_size = true

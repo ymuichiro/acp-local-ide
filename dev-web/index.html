@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>acp-local-ide 開発プレビュー</title>
+  <link rel="stylesheet" href="/dev-style.css">
+  <script type="module" src="/dev-app.mjs"></script>
+</head>
+<body>
+  <header><div><strong>acp-local-ide</strong> <span class="badge">開発プレビュー</span></div><span id="connection" role="status">接続中</span></header>
+  
+  <p id="error" class="error" role="alert" hidden></p>
+  <p id="agent-error" class="error" role="alert" hidden></p>
+  <dialog id="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message"><h2 id="confirmation-title">操作の確認</h2><p id="confirmation-message"></p><div class="actions"><button id="confirmation-cancel" type="button">キャンセル</button><button id="confirmation-accept" type="button">続ける</button></div></dialog>
+  <dialog id="setup-elicitation-dialog" aria-labelledby="setup-elicitation-title"><h2 id="setup-elicitation-title">エージェントからの質問</h2><div id="setup-elicitation-tray"></div></dialog>
+  <main>
+    <aside>
+      <h2>作業場所</h2>
+      <form id="workspace-form"><label for="workspace-path">ディレクトリの絶対パス</label><input id="workspace-path" autocomplete="off" required><button type="submit">確認</button></form>
+      <section id="workspace-confirmation" hidden><p id="workspace-resolved" class="path"></p><button id="workspace-approve" type="button">この場所を許可</button></section>
+      <label for="workspaces">保存済みの作業場所</label><select id="workspaces"></select><label for="open-model">開始・再開時のモデル ID（任意）</label><input id="open-model" maxlength="256" autocomplete="off" placeholder="例: gpt-6-luna"><button id="new-session" type="button">新しい会話</button>
+      <label for="open-context">次に開く会話のコンテキスト要求</label><select id="open-context"><option value="inherit">保存済みの要求を継承 / 新規は CLI の既定</option><option value="default">default</option><option value="long_context">long_context</option></select>
+      <label><input id="request-yolo" type="checkbox"> 次に開く会話で CLI の全許可オプションを要求</label>
+      <h2>作業の Goal</h2><div id="goals" class="stack"></div>
+      <form id="goal-form"><fieldset id="goal-fields"><label for="goal-title">タイトル</label><input id="goal-title" maxlength="160" required><label for="goal-now">現在の状況</label><textarea id="goal-now" rows="2" maxlength="4000"></textarea><label for="goal-blocker">障害</label><textarea id="goal-blocker" rows="2" maxlength="4000"></textarea><label for="goal-next">次に行うこと</label><textarea id="goal-next" rows="2" maxlength="4000"></textarea><button type="submit">Goal を保存</button></fieldset><button id="goal-reset" type="button">新しい Goal</button></form><p id="goal-status" class="muted" role="status"></p>
+      <h2>会話</h2><form id="history-search-form"><label for="history-query">会話を検索</label><input id="history-query" maxlength="256" autocomplete="off" required><label><input id="history-include-body" type="checkbox"> 本文も検索</label><label><input id="history-include-archived" type="checkbox"> アーカイブも含む</label><button type="submit">検索</button><button id="history-search-cancel" type="button" hidden>中止</button></form><p id="history-search-status" class="muted" role="status"></p><div id="history-search-results" class="stack"></div><button id="history-search-more" type="button" hidden>次の検索結果</button><label><input id="session-show-archived" type="checkbox"> 一覧にアーカイブを表示</label><div id="sessions" class="stack"></div><p id="session-list-status" class="muted" role="status"></p>
+      <section id="saved-history" hidden aria-labelledby="saved-history-title"><h3 id="saved-history-title"></h3><p id="saved-history-status" role="status"></p><div class="actions"><button id="saved-history-older" type="button" hidden>以前の履歴を読み込む</button><button id="saved-history-replays" type="button">保存した再生</button><button id="saved-history-close" type="button">閉じる</button></div><div id="saved-history-messages" class="messages"></div></section>
+      <section><h3>エージェント側の既存会話</h3><button id="discover-sessions" type="button" disabled>既存会話を探す</button><p id="discovery-status" role="status"></p><div id="discovery-results" class="stack"></div><button id="discovery-more" type="button" hidden>次の候補</button></section>
+      <p id="media-cleanup-status" class="notice" role="status" hidden></p><button id="media-cleanup-retry" type="button" hidden>画像の削除を再試行</button>
+      <section><h3>画像の参照を検査・復旧</h3><button id="media-inspect" type="button">画像を検査</button><p id="media-inspect-status" role="status"></p><div id="media-recovery"></div></section>
+      <form id="session-manage" hidden><h3>会話の管理</h3><p id="session-manage-identity" class="path"></p><button id="manage-saved-replays" type="button">保存した再生を開く</button><label for="session-alias">表示名（空欄で既定に戻す）</label><input id="session-alias" maxlength="200" autocomplete="off"><label><input id="session-archived" type="checkbox"> アーカイブする</label><p id="session-manage-status" role="status"></p><button id="session-manage-rebase" type="button" hidden>最新の状態を確認して編集を続ける</button><div class="actions"><button id="session-manage-save" type="submit">保存</button><button id="session-manage-cancel" type="button">閉じる</button></div><p id="agent-delete-status" role="status"></p><button id="agent-delete-review" type="button" hidden>未確認の結果を確認済みにする</button><button id="agent-manage-delete" type="button">エージェント側の一覧から削除</button><button id="session-manage-delete" type="button">アプリ内の会話データを削除</button></form>
+      <h2>通知</h2><button id="desktop-enable" type="button">デスクトップ通知を許可</button><button id="desktop-disable" type="button" hidden>アプリのデスクトップ通知を停止</button><p id="notification-status" class="muted" role="status"></p><div id="notifications" class="stack"></div><button id="notifications-more" type="button" hidden>以前の通知</button>
+    </aside>
+    <section class="conversation">
+      <div class="section-header"><div><h1 id="session-title">会話を選択</h1><p id="session-path" class="path"></p></div><span id="phase"></span><button id="logout" type="button" title="ログアウト" aria-label="ログアウト" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M9 12h11m-4-4 4 4-4 4"/></svg></button></div>
+      <section id="config-options" aria-label="エージェントが通知した設定"></section>
+      <details class="session-details"><summary>利用状況</summary><p id="requested-context" class="muted"></p><p id="usage" class="muted"></p></details>
+      <section id="agent-plan" aria-label="エージェントの実行プラン" hidden><h2>エージェントの実行プラン</h2><p id="agent-plan-invalid" class="muted" hidden>エージェントのプランを読み取れませんでした。</p><ol id="agent-plan-entries"></ol></section>
+      <p id="turn-outcome" class="muted" role="status" hidden></p>
+      <p id="history-warning" class="notice" hidden></p><button id="store-agent-replay" type="button" hidden>再生を SQLite に保存</button><button id="save-agent-replay" type="button" hidden>再生を JSONL に書き出す</button>
+      <button id="view-agent-replay" type="button" hidden>エージェント側の履歴を見る</button><button id="compare-agent-replay" type="button" hidden>本文・ツール・画像・参照を比較</button><button id="recover-agent-replay" type="button" hidden>再生の続きを復旧</button><p id="replay-comparison-status" role="status"></p>
+      <p id="yolo-warning" class="notice" role="status" hidden>CLI 全許可要求</p>
+      <div class="actions"><button id="load-older" type="button" hidden>以前の履歴を読み込む</button><button id="export-history" type="button" disabled>この会話を書き出す</button></div><div id="messages" class="messages" aria-live="polite"></div>
+      <section id="permissions" aria-label="操作の承認"></section>
+      <section id="elicitations" aria-label="エージェントからの質問" hidden></section>
+      <section id="available-commands" aria-label="利用できるスラッシュコマンド"></section>
+      <form id="prompt-form"><label for="prompt">メッセージ</label><textarea id="prompt" rows="4" disabled></textarea><div id="mention-results" class="stack" aria-label="ファイル参照の候補"></div><p id="mention-status" class="muted" role="status"></p><div id="prompt-references" class="stack" aria-label="選択したファイル参照"></div><label for="attachment-input">画像を添付</label><input id="attachment-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple disabled><div id="attachments" class="stack" aria-label="選択した画像"></div><p id="attachment-status" role="status"></p><div class="actions"><button id="send" type="submit" disabled>送信</button><button id="cancel" type="button" disabled>停止</button><button id="clear-pending" type="button" hidden>未確認の送信を破棄</button></div></form>
+      
+    </section>
+    <aside>
+      <h2>ファイル</h2>
+      <div class="actions"><button id="refresh-files" type="button" disabled>一覧を更新</button><button id="parent-directory" type="button" disabled>上の階層</button></div>
+      <p id="file-directory" class="path"></p><div id="files" class="stack"></div>
+      <form id="search-form"><label for="search-query">作業場所を検索</label><input id="search-query" maxlength="256" autocomplete="off" required><label for="search-mode">検索対象</label><select id="search-mode"><option value="name">ファイル名</option><option value="content">ファイル内容</option></select><div class="actions"><button type="submit">検索</button><button id="search-cancel" type="button" hidden>検索を中止</button></div></form>
+      <p id="search-status" role="status"></p><div id="search-results" class="stack"></div><button id="search-more" type="button" hidden>次の検索結果</button>
+      <h2>Git の変更</h2>
+      <form id="git-form"><label for="git-scope">比較範囲</label><select id="git-scope"><option value="staged">ステージ済み</option><option value="working">未ステージ</option><option value="branch">ブランチ比較</option><option value="untracked">未追跡ファイル</option></select><label id="git-base-label" for="git-base" hidden>比較元のブランチまたはコミット</label><input id="git-base" value="main" autocomplete="off" hidden><button type="submit">変更を表示</button></form>
+      <p id="git-status" role="status"></p><div id="git-files" class="stack"></div><pre id="git-diff"></pre>
+      <form id="new-file-form"><label for="new-file-path">新規ファイルの相対パス</label><input id="new-file-path" autocomplete="off"><button type="submit">下書きを作成</button></form>
+      <section id="editor" hidden><h2 id="editor-title"></h2><p id="draft-status" role="status"></p><button id="recover-draft" type="button" hidden>このタブの未保存内容を復元</button><section id="disk-conflict" hidden><p>現在のディスク上の内容:</p><pre id="disk-content"></pre><button id="rebase-draft" type="button">このディスク版に下書きを適用</button></section><label for="editor-text">ファイル内容</label><textarea id="editor-text" rows="14" spellcheck="false"></textarea><button id="save-file" type="button">下書きを保存してファイルに反映</button><button id="reference-file" type="button">保存済みファイルを会話に参照</button><button id="delete-draft" type="button">このファイルの下書きを削除</button></section>
+    </aside>
+  </main>
+  <dialog id="login-dialog" class="glass form-dialog" aria-labelledby="login-title">
+    <form id="login-form" method="post" action="/api/auth/login">
+      <div class="dialog-heading"><h2 id="login-title">ログイン</h2></div>
+      <label for="login-id">ID</label>
+      <input id="login-id" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64" required autofocus>
+      <label for="login-password">パスワード</label>
+      <input id="login-password" type="password" name="password" autocomplete="current-password">
+      <p id="login-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button id="login-submit" type="submit" class="primary">ログイン</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

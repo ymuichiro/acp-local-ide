@@ -1,0 +1,23 @@
+node_modules/
+.DS_Store
+*.log
+.env
+coverage/
+target/
+__pycache__/
+*.pyc
+
+# Local verification output and generated distribution checksums.
+/docs/*.json
+/docs/*.jsonl
+/docs/*.jpg
+/docs/*.png
+/docs/*.patch
+/docs/archive-tests.txt
+/docs/browser-run.txt
+/docs/node-tests.txt
+/docs/syntax-check.txt
+/SHA256SUMS.txt
+
+.venv/
+.temp/

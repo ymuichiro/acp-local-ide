@@ -1,0 +1,10 @@
+{
+  "email": {
+    "valid": ["alice@example.com", "a+b@example.co.jp", "first.last@sub.example", "A_B~tag@localhost", "o'hara@example.com"],
+    "invalid": ["", "no-at-sign", "@example.com", "a@", "a..b@example.com", ".a@example.com", "a.@example.com", "a@-example.com", "a@example-.com", "a@a..com", "a b@example.com", "a@example.com\n", "\"a b\"@example.com", "a@[127.0.0.1]", "日本語@example.com"]
+  },
+  "uri": {
+    "valid": ["https://example.com/a?q=a%20b#section", "mailto:user+tag@example.com", "file:///tmp/test.txt", "urn:isbn:9781234567890", "custom:relative/path?x=1", "http://127.0.0.1:4317/#launch=example", "https://example.com:", "https://example.com/a?x=1?y=2"],
+    "invalid": ["", "example.com/path", "1http://example.com", "http://", "https:///path", "http:/path", "http://example.com:port/", "http://user@@example.com/", "https://example.com/a b", "https://example.com/%GG", "https://example.com/%2", "https://example.com/#one#two", "https://[::1]/", "https://example.com/日本語", "https://example.com/\n"]
+  }
+}

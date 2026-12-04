@@ -1,0 +1,77 @@
+# Dependency inventory for the macOS arm64 preview, not the app's own license.
+# Alternative expressions use the first matching entry. Review generated text
+# and bundled non-Cargo assets before publishing.
+accepted = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "Zlib", "BSL-1.0", "Unlicense", "ISC"]
+targets = ["aarch64-apple-darwin"]
+ignore-dev-dependencies = true
+private = { ignore = true }
+
+# The published async-stream package includes LICENSE and must use that local
+# file, including both notices. The impl package omits it; its source revision
+# is taken from the package's .cargo_vcs_info.json.
+[async-stream.clarify]
+license = "MIT"
+[[async-stream.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "157d381f6304eba77459fc10dfb5b1b22fc0d04e384a32865f32d8e67a34c0eb"
+
+[async-stream-impl.clarify]
+license = "MIT"
+[[async-stream-impl.clarify.git]]
+path = "LICENSE"
+license = "MIT"
+checksum = "157d381f6304eba77459fc10dfb5b1b22fc0d04e384a32865f32d8e67a34c0eb"
+
+# Cargo records revision a20e5f7319c896737ad0f2557037817b91ad854f.
+# The crate omits its upstream notice, and cargo-about uses the manifest's
+# .git suffix in the raw GitHub URL. Use the verified copy of:
+# https://raw.githubusercontent.com/rusticata/asn1-rs/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-MIT
+[asn1-rs-impl.clarify]
+license = "MIT OR Apache-2.0"
+[[asn1-rs-impl.clarify.files]]
+path = "@repository/third_party/asn1-rs-impl/LICENSE-MIT"
+license = "MIT"
+checksum = "a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513"
+
+[chrono.clarify]
+license = "MIT OR Apache-2.0"
+[[chrono.clarify.git]]
+path = "LICENSE.txt"
+license = "MIT"
+checksum = "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831"
+
+[rcgen.clarify]
+license = "MIT OR Apache-2.0"
+[[rcgen.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "debe6fed7ac143217c7f533759c54b14f18cd01d5fe195c51d83c2ae2d136cb4"
+
+[rpassword.clarify]
+license = "Apache-2.0"
+[[rpassword.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+
+[rtoolbox.clarify]
+license = "Apache-2.0"
+[[rtoolbox.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+
+[ryu.clarify]
+license = "Apache-2.0 OR BSL-1.0"
+[[ryu.clarify.git]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+
+[sync_wrapper.clarify]
+license = "Apache-2.0"
+[[sync_wrapper.clarify.git]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"

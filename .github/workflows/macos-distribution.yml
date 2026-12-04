@@ -1,0 +1,304 @@
+name: macOS distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed_draft:
+        description: Sign, notarize and stage a GitHub Release draft from an approved version tag
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'macos-validation/v*.*.*'
+
+permissions: {}
+
+concurrency:
+  group: macos-distribution-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.event.repository.private == true &&
+      github.event.created && !github.event.deleted && !github.event.forced)
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      version: ${{ steps.source.outputs.version }}
+      signing_mode: ${{ steps.source.outputs.signing_mode }}
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the source and build tools
+        id: source
+        env:
+          SIGNED_DRAFT: ${{ inputs.signed_draft }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          commit="$(git rev-parse HEAD)"
+          signing_mode=unsigned
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              expected_ref="refs/tags/macos-validation/v$version"
+              if [[ "$GITHUB_REF" != "$expected_ref" ]] ||
+                  [[ "$(git rev-parse --verify "$expected_ref^{commit}")" != "$commit" ]] ||
+                  [[ "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" != "$commit" ]]; then
+                echo "::error::The validation tag, event commit and checkout must match Cargo.toml and each other."
+                exit 1
+              fi
+              signing_mode=validation
+              ;;
+            workflow_dispatch)
+              if [[ "$SIGNED_DRAFT" == true ]]; then
+                if [[ "$GITHUB_REF" != "refs/tags/v$version" ]] ||
+                    ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+                  echo "::error::Signing requires a vX.Y.Z tag matching Cargo.toml on reviewed main history."
+                  exit 1
+                fi
+                signing_mode=release
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          printf 'commit=%s\nversion=%s\nsigning_mode=%s\n' "$commit" "$version" "$signing_mode" >> "$GITHUB_OUTPUT"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          version: '0.13.5'
+          enable-cache: false
+      - name: Restore pinned build and test dependencies
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          npm install --global pnpm@10.33.3
+          pnpm install --frozen-lockfile
+          uv sync --locked
+          cargo install --locked --version 0.9.2 --root "$RUNNER_TEMP/acp-tools" cargo-about
+      - name: Check and test the selected commit
+        run: make verify
+      - name: Build and verify the unsigned Apple silicon candidate
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/acp-candidate"
+          python3 scripts/macos_release_paths.py build --output-directory "$candidate" \
+            --cargo-about "$RUNNER_TEMP/acp-tools/bin/cargo-about"
+          test "$(lipo -archs "$candidate/ACP Local IDE.app/Contents/MacOS/acp-local-ide-app")" = arm64
+          cd "$candidate"
+          shasum -a 256 acp-local-ide-macos-unsigned.zip > SHA256SUMS.txt
+      - name: Save unsigned candidate and hash
+        id: unsigned
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-arm64-unsigned-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/acp-candidate/acp-local-ide-macos-unsigned.zip
+            ${{ runner.temp }}/acp-candidate/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  sign:
+    if: needs.candidate.outputs.signing_mode == 'release' || needs.candidate.outputs.signing_mode == 'validation'
+    needs: candidate
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: macos-signing
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.signed.outputs.artifact-id }}
+      archive-sha256: ${{ steps.verify.outputs.archive-sha256 }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Check out the verified source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.candidate.outputs.commit }}
+          persist-credentials: false
+      - name: Confirm the exact tag before using signing credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.candidate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          ref="$(python3 -c 'import sys; from urllib.parse import quote; print(quote(sys.argv[1], safe=""))' "${GITHUB_REF#refs/}")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)" = "$COMMIT"
+      - name: Download the same-run candidate
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/acp-candidate
+      - name: Verify and extract the candidate
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          cd "$RUNNER_TEMP/acp-candidate"
+          shasum -a 256 -c SHA256SUMS.txt
+          /usr/bin/ditto -x -k acp-local-ide-macos-unsigned.zip .
+          test "$(lipo -archs 'ACP Local IDE.app/Contents/MacOS/acp-local-ide-app')" = arm64
+          rustup show active-toolchain
+          cargo install --locked --version 0.9.2 --root "$RUNNER_TEMP/acp-tools" cargo-about
+      - name: Import approved Apple credentials into a temporary keychain
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD \
+              APPLE_NOTARY_KEY_P8_BASE64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required macOS signing environment secret $name."
+              exit 1
+            fi
+          done
+          signing="$RUNNER_TEMP/acp-signing"
+          mkdir "$signing"
+          keychain="$signing/distribution.keychain-db"
+          cert="$signing/certificate.p12"
+          api_key="$signing/notary-key.p8"
+          trap 'rm -f -- "$cert" "$api_key"' EXIT
+          password="$(/usr/bin/openssl rand -hex 32)"
+          if ! {
+            printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | /usr/bin/base64 -D > "$cert" &&
+            printf '%s' "$APPLE_NOTARY_KEY_P8_BASE64" | /usr/bin/base64 -D > "$api_key" &&
+            /usr/bin/security create-keychain -p "$password" "$keychain" &&
+            /usr/bin/security set-keychain-settings -lut 3600 "$keychain" &&
+            /usr/bin/security unlock-keychain -p "$password" "$keychain" &&
+            /usr/bin/security import "$cert" -P "$APPLE_CERTIFICATE_PASSWORD" \
+              -f pkcs12 -k "$keychain" -T /usr/bin/codesign &&
+            /usr/bin/security set-key-partition-list -S apple-tool:,apple: -s \
+              -k "$password" "$keychain" &&
+            xcrun notarytool store-credentials acp-local-ide-release \
+              --keychain "$keychain" --key "$api_key" \
+              --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID"
+          } >/dev/null 2>&1; then
+            echo "::error::Importing the Developer ID identity or validating the Apple notary credential failed."
+            exit 1
+          fi
+      - name: Sign the verified ARM64 app
+        env:
+          APPLE_SIGNING_FINGERPRINT: ${{ secrets.APPLE_SIGNING_FINGERPRINT }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$APPLE_SIGNING_FINGERPRINT" =~ ^[0-9A-Fa-f]{40}$ &&
+              "$APPLE_TEAM_ID" =~ ^[0-9A-Z]{10}$ ]]; then
+            echo "::error::Set the approved Developer ID fingerprint and Team ID in macos-signing."
+            exit 1
+          fi
+          python3 scripts/macos_distribution.py prepare \
+            --app "$RUNNER_TEMP/acp-candidate/ACP Local IDE.app" \
+            --identity "$APPLE_SIGNING_FINGERPRINT" --team-id "$APPLE_TEAM_ID" \
+            --keychain "$RUNNER_TEMP/acp-signing/distribution.keychain-db" \
+            --cargo-about "$RUNNER_TEMP/acp-tools/bin/cargo-about" \
+            --output-directory "$RUNNER_TEMP/acp-release"
+      - name: Submit to Apple and staple the accepted notarization ticket
+        run: |
+          set -euo pipefail
+          release_dir="$RUNNER_TEMP/acp-release"
+          keychain="$RUNNER_TEMP/acp-signing/distribution.keychain-db"
+          result="$release_dir/notary-submit.json"
+          if ! xcrun notarytool submit "$release_dir/notary-submission.zip" \
+            --keychain-profile acp-local-ide-release --keychain "$keychain" \
+            --wait --timeout 25m --output-format json > "$result" 2>/dev/null; then
+            echo "::error::Apple notarization submission did not complete."
+            exit 1
+          fi
+          submission="$(python3 -c 'import json, sys, uuid; print(uuid.UUID(json.load(open(sys.argv[1]))["id"]))' "$result")"
+          printf 'Apple notarization submission ID %s\n' "$submission"
+          python3 scripts/macos_distribution.py finalize --directory "$release_dir" \
+            --submission-id "$submission" --keychain-profile acp-local-ide-release \
+            --keychain "$keychain" --reject-notary-issues
+      - name: Remove temporary signing credentials
+        if: always()
+        run: |
+          set -euo pipefail
+          signing="$RUNNER_TEMP/acp-signing"
+          keychain="$signing/distribution.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            /usr/bin/security delete-keychain "$keychain"
+          fi
+          rm -f -- "$signing/certificate.p12" "$signing/notary-key.p8"
+          if [[ -d "$signing" ]]; then
+            rmdir "$signing"
+          fi
+      - name: Verify the signed ZIP after extracting it again
+        id: verify
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          release_dir="$RUNNER_TEMP/acp-release"
+          /usr/bin/unzip -tq "$release_dir/acp-local-ide-macos.zip"
+          python3 scripts/macos_release_paths.py check "$release_dir/acp-local-ide-macos.zip"
+          python3 scripts/macos_distribution.py verify --directory "$release_dir" \
+            --version "$VERSION" --team-id "$APPLE_TEAM_ID"
+          archive_sha="$(shasum -a 256 "$release_dir/acp-local-ide-macos.zip" | cut -d ' ' -f 1)"
+          printf 'archive-sha256=%s\n' "$archive_sha" >> "$GITHUB_OUTPUT"
+      - name: Save the verified distribution
+        id: signed
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-arm64-notarized-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/acp-release/acp-local-ide-macos.zip
+            ${{ runner.temp }}/acp-release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  draft:
+    if: needs.candidate.outputs.signing_mode == 'release'
+    needs: [candidate, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the same-run signed distribution
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact-id }}
+          path: ${{ runner.temp }}/acp-release
+      - name: Stage the verified assets as a release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.candidate.outputs.commit }}
+          VERSION: ${{ needs.candidate.outputs.version }}
+          ARCHIVE_SHA: ${{ needs.sign.outputs.archive-sha256 }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          test "$GITHUB_REF" = "refs/tags/$tag"
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags%2F$tag" --jq .sha)"
+          test "$actual" = "$COMMIT"
+          cd "$RUNNER_TEMP/acp-release"
+          printf '%s  acp-local-ide-macos.zip\n' "$ARCHIVE_SHA" | sha256sum --check -
+          printf '%s  acp-local-ide-macos.zip\n' "$ARCHIVE_SHA" | cmp - SHA256SUMS.txt
+          gh release create "$tag" acp-local-ide-macos.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --draft --prerelease --verify-tag \
+            --title "ACP Local IDE $VERSION (macOS)" \
+            --notes "Apple silicon macOS candidate. Developer ID signed and Apple notarized. Source commit: $COMMIT."

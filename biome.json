@@ -1,0 +1,17 @@
+{
+  "files": {
+    "includes": ["public/**/*.mjs", "dev-web/**/*.mjs", "test/**/*.mjs"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": { "formatter": { "trailingCommas": "none", "quoteStyle": "single" } },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      }
+    }
+  },
+  "assist": { "enabled": false }
+}

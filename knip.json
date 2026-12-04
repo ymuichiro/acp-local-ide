@@ -1,0 +1,18 @@
+{
+  "entry": [
+    "public/app.mjs!",
+    "dev-web/app.mjs",
+    "test/*.test.mjs",
+    "test/browser-*.mjs",
+    "test/fake-copilot.mjs",
+    "test/fake-slow-supervisor.mjs",
+    "test/supervised-probe-fixture.mjs"
+  ],
+  "project": ["public/**/*.mjs!", "dev-web/**/*.mjs", "test/**/*.mjs"],
+  "paths": {
+    "/draft-keys.mjs": ["./dev-web/draft-keys.mjs"],
+    "/submission.mjs": ["./dev-web/submission.mjs"],
+    "/*": ["./public/*"]
+  },
+  "includeEntryExports": true
+}

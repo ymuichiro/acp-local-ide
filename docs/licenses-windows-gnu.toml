@@ -1,0 +1,58 @@
+# Dependency inventory for a prospective Windows x86_64 GNU preview.
+# It is not the application's own license or a release notice. Windows
+# runtime behavior, SQLite linkage, assets, and distribution remain separate.
+accepted = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "Zlib", "BSL-1.0", "Unlicense"]
+targets = ["x86_64-pc-windows-gnu"]
+ignore-dev-dependencies = true
+private = { ignore = true }
+
+[async-stream.clarify]
+license = "MIT"
+[[async-stream.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "157d381f6304eba77459fc10dfb5b1b22fc0d04e384a32865f32d8e67a34c0eb"
+
+[async-stream-impl.clarify]
+license = "MIT"
+[[async-stream-impl.clarify.git]]
+path = "LICENSE"
+license = "MIT"
+checksum = "157d381f6304eba77459fc10dfb5b1b22fc0d04e384a32865f32d8e67a34c0eb"
+
+[chrono.clarify]
+license = "MIT OR Apache-2.0"
+[[chrono.clarify.git]]
+path = "LICENSE.txt"
+license = "MIT"
+checksum = "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831"
+
+[ryu.clarify]
+license = "Apache-2.0 OR BSL-1.0"
+[[ryu.clarify.git]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+
+[sync_wrapper.clarify]
+license = "Apache-2.0"
+[[sync_wrapper.clarify.git]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+
+# These exact published crates contain lower-case license-mit files with the
+# Microsoft notice. Their archive hashes are fixed in Cargo.lock.
+[windows-link.clarify]
+license = "MIT OR Apache-2.0"
+[[windows-link.clarify.files]]
+path = "license-mit"
+license = "MIT"
+checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+
+[windows-sys.clarify]
+license = "MIT OR Apache-2.0"
+[[windows-sys.clarify.files]]
+path = "license-mit"
+license = "MIT"
+checksum = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"

@@ -1,0 +1,23 @@
+{
+  "name": "acp-local-ide-tests",
+  "license": "MIT",
+  "private": true,
+  "packageManager": "pnpm@10.33.3",
+  "type": "module",
+  "description": "Development tests for the ACP Local IDE browser interface",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check public/app.mjs && node --check public/file-navigation.mjs && node --check dev-web/app.mjs && node --check public/form-composition.mjs && node --check public/elicitation.mjs && node --check public/replay-comparison.mjs && node --check public/media-recovery.mjs && node --check public/replay-viewer.mjs && node --check public/replay-library.mjs && node --check public/model.mjs && node --check public/commands.mjs && node --check public/notifications.mjs && node --check public/activity.mjs && node --check public/event-frames.mjs && node --check public/login.mjs && node --check public/history.mjs && node --check public/markdown.mjs && node --check public/session-selection.mjs && node --check public/reconnect.mjs && node --check public/submission.mjs",
+    "lint": "biome lint public dev-web test",
+    "format": "biome format --write public dev-web test",
+    "format:check": "biome format public dev-web test",
+    "audit:unused": "knip"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "knip": "6.47.0"
+  }
+}
