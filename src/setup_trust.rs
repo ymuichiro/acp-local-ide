@@ -1,6 +1,7 @@
 //! User-domain SSL trust for the local macOS setup command.
-use crate::{store::Store, tls};
+use crate::{macos_appkit::MainThread, store::Store, tls};
 use anyhow::{Context, Result, ensure};
+use rustls::pki_types::{CertificateDer, pem::PemObject};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
 
@@ -34,13 +35,45 @@ pub(crate) fn configure(store: Store, confirm: impl FnOnce(&str) -> Result<bool>
     })
 }
 
+fn trust_command(file: &Path, add_to: Option<&Path>) -> Command {
+    let mut command = Command::new("/usr/bin/security");
+    command.args(["add-trusted-cert", "-r", "trustRoot", "-p", "ssl"]);
+    // Without -k, security can write trust settings without storing the CA.
+    // Omit it only when the exact certificate is already in the login keychain.
+    if let Some(keychain) = add_to {
+        command.arg("-k").arg(keychain);
+    }
+    command.arg(file);
+    command
+}
+
+fn contains_ca(pem: &[u8], ca: &[u8]) -> Result<bool> {
+    for cert in CertificateDer::pem_slice_iter(pem) {
+        if cert?.as_ref() == ca {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn install(dir: &Path, ca: &[u8]) -> Result<()> {
+    let keychain = MainThread::new()
+        .context("main thread required")?
+        .home_directory()?
+        .join("Library/Keychains/login.keychain-db");
+    let existing = Command::new("/usr/bin/security")
+        .args(["find-certificate", "-a", "-p", "-c", "ACP Local IDE CA "])
+        .arg(&keychain)
+        .output()
+        .context("inspect login keychain")?;
+    ensure!(
+        existing.status.success(),
+        "ログインキーチェーンを確認できません。"
+    );
+    let present = contains_ca(&existing.stdout, ca)?;
     let file = dir.join("ca.der");
     fs::write(&file, ca)?;
-    // No admin domain (-d), global policy, or host-specific trust override.
-    let status = Command::new("/usr/bin/security")
-        .args(["add-trusted-cert", "-r", "trustRoot", "-p", "ssl"])
-        .arg(file)
+    let status = trust_command(&file, (!present).then_some(keychain.as_path()))
         .status()
         .context("register local SSL certificate")?;
     ensure!(
@@ -84,6 +117,44 @@ fn register(
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn trust_targets_login_keychain_unless_exact_ca_already_exists() -> Result<()> {
+        let keychain = Path::new("/test home/Library/Keychains/login.keychain-db");
+        let file = Path::new("/tmp/test ca.der");
+        let pem = b"-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n";
+        assert!(!contains_ca(&[], &[1, 2, 3])?);
+        assert!(!contains_ca(pem, &[1, 2, 4])?);
+        assert!(contains_ca(pem, &[1, 2, 3])?);
+        let new = trust_command(file, Some(keychain));
+        assert_eq!(new.get_program(), "/usr/bin/security");
+        assert_eq!(
+            new.get_args().collect::<Vec<_>>(),
+            [
+                "add-trusted-cert",
+                "-r",
+                "trustRoot",
+                "-p",
+                "ssl",
+                "-k",
+                "/test home/Library/Keychains/login.keychain-db",
+                "/tmp/test ca.der"
+            ]
+        );
+        let existing = trust_command(file, None);
+        assert_eq!(
+            existing.get_args().collect::<Vec<_>>(),
+            [
+                "add-trusted-cert",
+                "-r",
+                "trustRoot",
+                "-p",
+                "ssl",
+                "/tmp/test ca.der"
+            ]
+        );
+        Ok(())
+    }
 
     #[test]
     fn first_local_launch_before_setup_does_not_prevent_trust() -> Result<()> {
