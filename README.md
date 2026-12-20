@@ -10,7 +10,13 @@ Apple シリコン搭載の Mac、Google Chrome、[インストールと認証�
 
 1. [Mac 版をダウンロード](https://github.com/ymuichiro/acp-local-ide/releases/latest/download/acp-local-ide-macos.zip)し、ZIP を展開します。
 2. **ACP Local IDE.app** をホームフォルダーの **Applications** に置きます。
-3. [ローカルログインと HTTPS の初回設定](docs/INSTALL_UPDATE_UNINSTALL.ja.md#macos-の初回設定)を済ませ、Finder でアプリを開きます。Chrome でログインして作業フォルダーを選びます。
+3. 初回だけターミナルで次のコマンドを実行し、[案内に従って設定](docs/INSTALL_UPDATE_UNINSTALL.ja.md#macos-の初回設定)します。
+
+   ```sh
+   "$HOME/Applications/ACP Local IDE.app/Contents/MacOS/acp-local-ide-app" setup
+   ```
+
+4. Finder でアプリを開き、Chrome でログインして作業フォルダーを選びます。
 
 会話と設定は Mac に保存されます。指示やファイルの内容は、CLI の設定やモデルに応じて外部へ送られる場合があります。
 

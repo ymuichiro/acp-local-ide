@@ -32,7 +32,7 @@ impl Drop for Authority {
 }
 
 impl Authority {
-    fn load_or_create(store: &Store) -> Result<Self> {
+    fn load_or_create(store: &Store, local_only: bool) -> Result<Self> {
         if let Some(bytes) = access_files::read(store, IDENTITY_FILE)? {
             let bytes = Zeroizing::new(bytes);
             let authority: Self = serde_json::from_slice(&bytes)
@@ -41,15 +41,11 @@ impl Authority {
         }
 
         let id = uuid::Uuid::new_v4();
-        let mut params = CertificateParams::default();
-        params
-            .distinguished_name
-            .push(DnType::CommonName, format!("ACP Local IDE CA {id}"));
-        let now = OffsetDateTime::now_utc();
-        params.not_before = now - Duration::minutes(5);
-        params.not_after = now + Duration::days(3650);
-        params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let params = ca_params(
+            id,
+            OffsetDateTime::now_utc() - Duration::minutes(5),
+            local_only,
+        );
         let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)?;
         let authority = Self {
             certificate: params.self_signed(&key)?.pem(),
@@ -61,18 +57,84 @@ impl Authority {
     }
 }
 
+fn ca_params(id: uuid::Uuid, start: OffsetDateTime, local_only: bool) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params
+        .distinguished_name
+        .push(DnType::CommonName, format!("ACP Local IDE CA {id}"));
+    params.not_before = start;
+    params.not_after = start + Duration::days(3650);
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    if local_only {
+        use rcgen::{CidrSubnet, GeneralSubtree, NameConstraints};
+        params.name_constraints = Some(NameConstraints {
+            permitted_subtrees: vec![GeneralSubtree::IpAddress(CidrSubnet::from_v4_prefix(
+                [127, 0, 0, 1],
+                32,
+            ))],
+            // Restrict DNS separately: an IP constraint alone permits arbitrary DNS names.
+            excluded_subtrees: vec![GeneralSubtree::DnsName(String::new())],
+        });
+    }
+    params
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn setup_certificates(
+    store: &Store,
+) -> Result<(CertificateDer<'static>, CertificateDer<'static>, bool)> {
+    use x509_parser::parse_x509_certificate;
+    let authority = Authority::load_or_create(store, true)?;
+    let ca = CertificateDer::from_pem_slice(authority.certificate.as_bytes())?;
+    let (remaining, parsed) =
+        parse_x509_certificate(&ca).map_err(|_| anyhow::anyhow!("invalid setup certificate"))?;
+    ensure!(
+        remaining.is_empty() && parsed.validity().is_valid(),
+        "invalid or expired setup certificate"
+    );
+    let name = parsed
+        .subject()
+        .iter_common_name()
+        .next()
+        .and_then(|cn| cn.as_str().ok())
+        .and_then(|cn| cn.strip_prefix("ACP Local IDE CA "))
+        .context("unexpected CA name")?;
+    let key = KeyPair::from_pem(&authority.key)?;
+    // Compare the entire signed payload, including key, constraints, profile and name.
+    let expected = ca_params(
+        name.parse()?,
+        parsed.validity().not_before.to_datetime(),
+        true,
+    )
+    .self_signed(&key)?;
+    let (_, canonical) = parse_x509_certificate(expected.der())
+        .map_err(|_| anyhow::anyhow!("invalid setup profile"))?;
+    let local_only = parsed.tbs_certificate.as_ref() == canonical.tbs_certificate.as_ref();
+    let identity = HttpsIdentity::load(store, vec!["127.0.0.1".to_owned()])?;
+    ensure!(identity.ca == ca, "installation CA changed");
+    Ok((ca, identity.leaf, local_only))
+}
+
 pub(crate) fn ca_pem(store: &Store) -> Result<String> {
-    Ok(Authority::load_or_create(store)?.certificate.clone())
+    Ok(Authority::load_or_create(store, false)?.certificate.clone())
 }
 
 pub(crate) struct HttpsIdentity {
+    #[cfg(target_os = "macos")]
+    leaf: CertificateDer<'static>,
     pub config: Arc<ServerConfig>,
     pub ca: CertificateDer<'static>,
 }
 
 impl HttpsIdentity {
     pub fn load(store: &Store, names: Vec<String>) -> Result<Self> {
-        let authority = Authority::load_or_create(store)?;
+        // A first Finder launch can precede setup. Do not strand it with an
+        // unrestricted CA that setup must later refuse to register.
+        let local_only = cfg!(target_os = "macos")
+            && names == ["127.0.0.1"]
+            && crate::security::Account::load(store)?.is_none();
+        let authority = Authority::load_or_create(store, local_only)?;
         let now = OffsetDateTime::now_utc();
         let ca = CertificateDer::from_pem_slice(authority.certificate.as_bytes())
             .context("invalid installation CA certificate")?;
@@ -108,6 +170,8 @@ impl HttpsIdentity {
                 .verify_server_cert(&chain[0], &[], &ServerName::try_from(name)?, &[], at)
                 .context("installation CA cannot validate the server name")?;
         }
+        #[cfg(target_os = "macos")]
+        let leaf = chain[0].clone();
         let mut config =
             ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()?
@@ -118,6 +182,8 @@ impl HttpsIdentity {
                 )?;
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(Self {
+            #[cfg(target_os = "macos")]
+            leaf,
             config: Arc::new(config),
             ca,
         })

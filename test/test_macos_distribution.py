@@ -304,7 +304,7 @@ class DistributionTest(unittest.TestCase):
             with zipfile.ZipFile(archive) as result:
                 launcher = f"{app.name}/Contents/MacOS/acp-local-ide"
                 self.assertIn(
-                    f'launcher="$HOME"/Applications/{launcher}\n'.encode(),
+                    f'"$HOME"/Applications/{launcher} setup\n'.encode(),
                     result.read("README.txt"),
                 )
                 self.assertNotIn("検証用リリース".encode(), result.read("README.txt"))

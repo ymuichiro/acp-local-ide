@@ -5,15 +5,12 @@ GitHub Copilot CLI が必要です。CLI は同梱・更新しません。
 
 展開した .app をホームフォルダーの Applications に置きます。
 ホームフォルダーに Applications がない場合は作成できます。
-初回は次のコマンドをターミナルで実行し、パスワードを二度入力します。
+初回はアプリを終了し、ターミナルで次のコマンドを実行します。
 
-launcher=@LAUNCHER@
-data_dir="$HOME/Library/Application Support/acp-local-ide-desktop-preview"
-"$launcher" auth --id admin --data-dir "$data_dir"
-"$launcher" tls export-ca --data-dir "$data_dir" > "$HOME/acp-local-ide-ca.pem"
+@LAUNCHER@ setup
 
-自分の Mac で書き出した公開 CA 証明書 acp-local-ide-ca.pem を Keychain Access に
-読み込み、Chrome でローカル HTTPS を使えるよう信頼を設定します。
+ログイン ID とパスワードを設定し、この Mac で生成した証明書の登録を
+y で承認します。中断した場合は同じコマンドで再開できます。
 Finder でアプリを開き、Chrome で設定した ID とパスワードでログインします。
 CLI が見つからない場合は、メニューバーから実行ファイルを選択できます。
 CLI が Node.js を必要とする場合は別途用意してください。mise の既定の

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acp-local-ide"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -36,6 +36,7 @@ dependencies = [
  "tower",
  "uuid",
  "windows-sys 0.61.2",
+ "x509-parser",
  "zeroize",
 ]
 

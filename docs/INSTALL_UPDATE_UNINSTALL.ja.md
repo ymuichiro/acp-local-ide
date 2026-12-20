@@ -4,17 +4,14 @@
 
 ## macOS の初回設定
 
-ホームフォルダーの `Applications` にアプリを置き、終了した状態でターミナルから以下を実行します。ローカル画面用の ID は `admin` です。パスワードを求められたら二度入力してください。
+アプリを終了し、ターミナルで実行します。
 
 ```sh
-launcher="$HOME/Applications/ACP Local IDE.app/Contents/MacOS/acp-local-ide-app"
-data_dir="$HOME/Library/Application Support/acp-local-ide-desktop-preview"
-"$launcher" auth --id admin --data-dir "$data_dir"
-"$launcher" tls export-ca --data-dir "$data_dir" > "$HOME/acp-local-ide-ca.pem"
+"$HOME/Applications/ACP Local IDE.app/Contents/MacOS/acp-local-ide-app" setup
 ```
 
-1. この Mac で今書き出した `~/acp-local-ide-ca.pem` だけを「キーチェーンアクセス」の「ログイン」に追加します。
-2. 追加した証明書をダブルクリックし、「信頼」で **SSL のみ** を「常に信頼」に変更して閉じます。Chrome は macOS のホスト名限定の信頼設定を認識しません。
+1. ログイン ID（既定は `admin`）を選び、パスワードを二度入力します。
+2. この Mac で生成したローカル HTTPS 用の証明書を確認し、`y` で登録します。macOS が認証を求めることがあります。中断した場合は同じコマンドで再開できます。
 3. Finder で **ACP Local IDE.app** を開き、Chrome のローカル画面にログインします。**証明書の警告が出た場合は先に進まず、証明書と信頼設定を確認してください。**
 4. 作業フォルダーを選び、チャットを始めます。CLI が見つからなければ、アプリのメニューから「Copilot CLI の実行ファイルを選択…」を開きます。
 

@@ -609,6 +609,8 @@ mod macos {
         }
     }
 
+    const DATA_DIRECTORY: &str = "Library/Application Support/acp-local-ide-desktop-preview";
+
     pub fn run() -> anyhow::Result<()> {
         if acp_local_ide::agent_supervisor::is_group_guard_invocation() {
             return acp_local_ide::agent_supervisor::run_group_guard();
@@ -635,6 +637,13 @@ mod macos {
             return Ok(());
         }
         let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if args.first().is_some_and(|arg| arg == "setup") {
+            return acp_local_ide::management::setup(&args[1..], || {
+                let main_thread =
+                    MainThread::new().ok_or_else(|| anyhow::anyhow!("main thread required"))?;
+                Ok(main_thread.home_directory()?.join(DATA_DIRECTORY))
+            });
+        }
         if let Some(result) = acp_local_ide::management::run_if_requested(&args) {
             return result;
         }
@@ -662,8 +671,9 @@ mod macos {
                 --recover-pre-agent-lock DIRECTORY\n\
                 --recover-pre-agent-lock-and-stale-socket DIRECTORY\n\
                 --recover-supervised-lock DIRECTORY\n\
-                HTTPS and login setup: {}\n\
+                HTTPS and login setup: {}\n{}\n\
                 {export_note}",
+                acp_local_ide::management::SETUP_USAGE,
                 acp_local_ide::management::USAGE
             );
             return Ok(());
@@ -727,9 +737,9 @@ mod macos {
             MainThread::new().ok_or_else(|| anyhow::anyhow!("main thread required"))?;
         let home = main_thread.home_directory()?;
         let options = parse_macos_launch_options(&args)?;
-        let data_directory = options.data_directory.unwrap_or_else(|| {
-            home.join("Library/Application Support/acp-local-ide-desktop-preview")
-        });
+        let data_directory = options
+            .data_directory
+            .unwrap_or_else(|| home.join(DATA_DIRECTORY));
         let additional = macos_copilot_search_paths(&home)?;
         let inherited = std::env::var_os("PATH");
         let (agent, agent_environment) =

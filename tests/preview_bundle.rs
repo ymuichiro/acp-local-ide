@@ -97,7 +97,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         prefix + 'Resources/THIRD-PARTY-CARGO.txt',
     }
     assert set(archive.namelist()) == expected
-    assert f'launcher="$HOME"/Applications/{executable}\n'.encode() in archive.read('README.txt')
+    assert f'"$HOME"/Applications/{executable} setup\n'.encode() in archive.read('README.txt')
     assert (archive.getinfo(executable).external_attr >> 16) & 0o111
     assert archive.read(prefix + 'Resources/THIRD-PARTY-CARGO.txt') == pathlib.Path(
         'docs/macos-cargo-license-inventory.txt'
@@ -147,5 +147,23 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     let rejected = temp.path().join("rejected.app");
     assert!(!package(&link, &rejected)?.status.success());
     assert!(!rejected.exists());
+    Ok(())
+}
+
+#[test]
+fn setup_help_and_noninteractive_rejection_leave_data_untouched() -> Result<()> {
+    let launcher = env!("CARGO_BIN_EXE_acp-local-ide-app");
+    let temp = tempdir()?;
+    let data = temp.path().join("uninitialized");
+    let help = Command::new(launcher).args(["setup", "--help"]).output()?;
+    assert!(help.status.success());
+    assert!(String::from_utf8(help.stdout)?.contains("setup [--data-dir DIRECTORY]"));
+    let rejected = Command::new(launcher)
+        .args(["setup", "--data-dir"])
+        .arg(&data)
+        .output()?;
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8(rejected.stderr)?.contains("interactive terminal"));
+    assert!(!data.try_exists()?);
     Ok(())
 }

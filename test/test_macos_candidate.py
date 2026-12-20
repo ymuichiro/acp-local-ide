@@ -164,7 +164,7 @@ class CandidateTest(unittest.TestCase):
                     instructions = result.read("README.txt")
                     launcher = "candidate.app/Contents/MacOS/acp-local-ide-app"
                     self.assertIn(
-                        f'launcher="$HOME"/Applications/{launcher}\n'.encode(),
+                        f'"$HOME"/Applications/{launcher} setup\n'.encode(),
                         instructions,
                     )
                     self.assertIn(launcher, result.namelist())

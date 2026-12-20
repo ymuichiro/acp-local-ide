@@ -1,7 +1,7 @@
 Third-party Cargo license inventory for a development preview
 Generator: cargo-about 0.9.2
-Cargo.lock SHA-256: 7096f62cf1fa935a9265dc1211de9e5cb58fa93a902826817f0a367fb874e65e
-Cargo.toml SHA-256: 09370efd5fb9c22289be3feebf6c170e274d75b04803431af260f16e6b905ee3
+Cargo.lock SHA-256: ed68367a1a394375b3d2b37c41f32a01de5df9bac5de86282c7ea2fa236ade25
+Cargo.toml SHA-256: 18f21105caa1e3b1c23dbafe0220ded78fb762ccc536f2d1960bd0ad670369d0
 Config SHA-256: ab54572ff467dcdeccfabfa121305f879eb31d3a6288709a0f8869506414526b
 This is a dependency inventory, not a complete distribution or legal review.
 The application's own license, non-Cargo assets, bundled SQLite, platform terms, and release artifacts require separate review.

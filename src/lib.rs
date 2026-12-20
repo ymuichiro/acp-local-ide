@@ -46,6 +46,8 @@ pub mod review;
 #[cfg(any(unix, windows))]
 pub mod search;
 pub mod security;
+#[cfg(target_os = "macos")]
+mod setup_trust;
 pub mod store;
 #[cfg(target_os = "macos")]
 mod supervised_acp_stdio;

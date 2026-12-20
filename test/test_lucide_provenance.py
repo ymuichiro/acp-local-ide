@@ -96,7 +96,7 @@ class LucideProvenanceTest(unittest.TestCase):
                 instructions = zipped.read("README.txt")
                 launcher = "Preview Tools.app/Contents/MacOS/acp-local-ide-preview-app"
                 self.assertIn(
-                    f"""launcher="$HOME"/'Applications/{launcher}'\n""".encode(),
+                    f""""$HOME"/'Applications/{launcher}' setup\n""".encode(),
                     instructions,
                 )
                 self.assertIn(launcher, zipped.namelist())
