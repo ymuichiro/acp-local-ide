@@ -27,7 +27,7 @@ import {
 } from '/history.mjs';
 import { createMarkdown } from '/markdown.mjs';
 import { createMessageContent } from '/message-content.mjs';
-import { draftKey, otherAttachmentBytes } from '/draft-keys.mjs';
+import { goalDraftKey, otherAttachmentBytes } from '/draft-keys.mjs';
 import {
   selectSavedSession,
   selectSavedHistory,
@@ -40,7 +40,6 @@ import {
   LocalDeletionOutcomeUnknown,
   formatMediaAudit
 } from '/session-selection.mjs';
-import { searchLineOffset, positionSearchLine } from '/file-navigation.mjs';
 import { notificationPage } from '/notifications.mjs';
 import { installCompositionFormGuard } from '/form-composition.mjs';
 import { createElicitationManager, createSetupElicitationManager } from '/elicitation.mjs';
@@ -102,21 +101,11 @@ let online = false,
   historyBefore = null,
   historyThrough = null;
 let preview = null,
-  editor = null,
-  editorTimer = null,
-  directory = '',
-  pendingSubmission = null,
-  selectedWorkspaceValue = '';
-let editorOpenGeneration = 0;
-let activeSearch = null,
-  searchMore = null,
-  reviewGeneration = 0,
+  pendingSubmission = null;
+let reviewGeneration = 0,
   references = [];
 const promptDrafts = new Map(),
   referenceDrafts = new Map();
-let searchCount = 0,
-  searchIncomplete = false,
-  searchSkipped = 0;
 let mentionJob = null,
   mentionTimer = null,
   mentionGeneration = 0,
@@ -224,7 +213,7 @@ function rememberReferences(active = state.active) {
 function renderReferences() {
   $('prompt-references').replaceChildren();
   for (const reference of references) {
-    const button = element('button', `参照を外す: ${reference.path}`);
+    const button = element('button', `参照を外す: ${visiblePermissionText(reference.path)}`);
     button.type = 'button';
     button.addEventListener('click', () => {
       references = references.filter((item) => item !== reference);
@@ -719,17 +708,9 @@ function applySnapshot(snapshot, history) {
   if (changed) {
     activeGeneration++;
     $('replay-comparison-status').textContent = '';
-    clearSearch();
     clearReview();
     clearMentions();
     clearDiscovery();
-    clearTimeout(editorTimer);
-    editor = null;
-    $('editor').hidden = true;
-    directory = '';
-    $('files').replaceChildren();
-    $('file-directory').textContent = '';
-    $('parent-directory').disabled = true;
     switchAttachments(activeDraftIdentity(snapshot.active));
   }
   state = { ...state, ...snapshot };
@@ -898,8 +879,6 @@ function render() {
   renderCommands();
   $('new-session').disabled = !online || !['idle', 'offline'].includes(state.phase) || !state.workspaces?.length;
   $('export-history').disabled = !online || !state.active?.rowId;
-  $('refresh-files').disabled = !state.active;
-  $('parent-directory').disabled = !state.active || !directory;
   const previous = $('workspaces').value;
   $('workspaces').replaceChildren();
   for (const workspace of state.workspaces || []) {
@@ -908,7 +887,6 @@ function render() {
     $('workspaces').append(option);
   }
   if ([...$('workspaces').options].some((option) => option.value === previous)) $('workspaces').value = previous;
-  selectedWorkspaceValue = $('workspaces').value;
   const listCapability = state.capabilities?.sessionCapabilities?.list;
   const canDiscover = listCapability !== null && typeof listCapability === 'object' && !Array.isArray(listCapability);
   $('discover-sessions').disabled =
@@ -1433,7 +1411,7 @@ $('session-manage-delete').addEventListener(
         preview: (identity) => api('/api/sessions/delete/preview', identity, credential),
         confirm: (preview, mediaSummary) =>
           askConfirmation(
-            `会話: ${displayName}\n作業場所: ${workspace || '不明'}\n\nこのアプリの会話記録 ${preview.eventCount} 件、移行済みの旧記録 ${preview.legacyRecordCount} 件、ファイル・入力欄の下書き ${preview.draftCount} 件、通知 ${preview.notificationCount} 件を削除します。${mediaSummary}会話に結び付けられなかった旧記録や他の Goal なども保持します。${editing.dirty ? '編集中の会話名も破棄されます。' : ''}\n\n保存済みファイル、Copilot CLI や GitHub 側の会話、ほかのタブ、移行元とバックアップは削除しません。再作成防止のため会話 ID のハッシュが残ります。SQLite や OS 上のコピーの完全消去は保証されません。削除しますか？`
+            `会話: ${displayName}\n作業場所: ${workspace || '不明'}\n\nこのアプリの会話記録 ${preview.eventCount} 件、移行済みの旧記録 ${preview.legacyRecordCount} 件、旧版の下書き ${preview.draftCount} 件、通知 ${preview.notificationCount} 件を削除します。${mediaSummary}会話に結び付けられなかった旧記録や他の Goal なども保持します。${editing.dirty ? '編集中の会話名も破棄されます。' : ''}\n\n保存済みファイル、Copilot CLI や GitHub 側の会話、ほかのタブ、移行元とバックアップは削除しません。再作成防止のため会話 ID のハッシュが残ります。SQLite や OS 上のコピーの完全消去は保証されません。削除しますか？`
           ),
         remove: (preview) => api('/api/sessions/delete', { preview }, credential)
       });
@@ -1743,8 +1721,7 @@ const connection = createConnectionCoordinator({
 
 async function openSession(params) {
   if (attachmentReading) throw new Error('画像の読み込みが終わってから会話を切り替えてください。');
-  const previousEditor = editor,
-    active = state.active,
+  const active = state.active,
     generation = activeGeneration,
     expectedTarget = target(),
     yoloRequested = $('request-yolo').checked,
@@ -1776,86 +1753,78 @@ async function openSession(params) {
       throw new Error('会話が切り替わったため、開始を中止しました。');
     if ($('open-model').value !== modelInput) throw new Error('モデルの入力が変わったため、開始を中止しました。');
   };
-  $('editor-text').disabled = true;
-  try {
-    await flushEditor();
-    clearError();
+  clearError();
+  const destination = params.cwd || saved?.workspace || '作業場所不明';
+  if (
+    yoloRequested &&
+    !(await askConfirmation(
+      `対象: ${saved ? saved.name : '新しい会話'}\n作業場所: ${destination}\n\nこの会話の Copilot CLI に --yolo を指定します。ファイルの変更、コマンドの実行、通信などが確認なしで行われる可能性があります。組織ポリシー等による承認は残る場合があります。この会話で要求しますか？`
+    ))
+  )
+    return;
+  checkTarget();
+  $('request-yolo').checked = false;
+  const body = {
+    target: expectedTarget,
+    ...(saved ? { session: saved.session } : { cwd: params.cwd }),
+    context,
+    yoloRequested,
+    ...(requestedModel ? { model: requestedModel } : {}),
+    ...(yoloRequested ? { yoloConsent: 'request-cli-yolo' } : {})
+  };
+  for (let attempt = 0; attempt < 5; attempt++) {
     checkTarget();
-    const destination = params.cwd || saved?.workspace || '作業場所不明';
-    if (
-      yoloRequested &&
-      !(await askConfirmation(
-        `対象: ${saved ? saved.name : '新しい会話'}\n作業場所: ${destination}\n\nこの会話の Copilot CLI に --yolo を指定します。ファイルの変更、コマンドの実行、通信などが確認なしで行われる可能性があります。組織ポリシー等による承認は残る場合があります。この会話で要求しますか？`
-      ))
-    )
-      return;
-    checkTarget();
-    $('request-yolo').checked = false;
-    const body = {
-      target: expectedTarget,
-      ...(saved ? { session: saved.session } : { cwd: params.cwd }),
-      context,
-      yoloRequested,
-      ...(requestedModel ? { model: requestedModel } : {}),
-      ...(yoloRequested ? { yoloConsent: 'request-cli-yolo' } : {})
-    };
-    for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await api('/api/open', body);
+    } catch (error) {
+      if (!error.status)
+        throw new Error('会話の開始結果を確認できません。再試行する前に会話一覧と現在の状態を確認してください。');
+      // The previous active session may have closed before a terminal
+      // failure response. Recheck the old target only for a confirmation
+      // that can lead to a new request.
+      if (!saved || !['directory_changed', 'agent_deletion_review', 'branch_changed'].includes(error.details?.kind))
+        throw error;
       checkTarget();
-      try {
-        await api('/api/open', body);
-      } catch (error) {
-        if (!error.status)
-          throw new Error('会話の開始結果を確認できません。再試行する前に会話一覧と現在の状態を確認してください。');
-        // The previous active session may have closed before a terminal
-        // failure response. Recheck the old target only for a confirmation
-        // that can lead to a new request.
-        if (!saved || !['directory_changed', 'agent_deletion_review', 'branch_changed'].includes(error.details?.kind))
-          throw error;
-        checkTarget();
-        if (error.details?.kind === 'directory_changed') {
-          if (
-            !(await askConfirmation(
-              `保存済みの作業場所を確認してください。\n${error.details.path}\nこのフォルダーで会話を再開しますか？`
-            ))
-          )
-            return;
-          body.confirmedDirectory = error.details.current;
-        } else if (error.details?.kind === 'agent_deletion_review') {
-          const status =
-            error.details.status === 'removed_from_list'
-              ? 'エージェントは以前、一覧から削除したと応答しています。'
-              : '以前の削除結果は未確認です。';
-          if (
-            !(await askConfirmation(
-              `${status}\n再開すると、エージェントによって会話が再表示されたり、再開が拒否されたりする可能性があります。アプリ側の履歴は保持されています。再開しますか？`
-            ))
-          )
-            return;
-          body.confirmedAgentDeletionAttempt = error.details.attemptId;
-        } else if (error.details?.kind === 'branch_changed') {
-          if (
-            !(await askConfirmation(
-              `ブランチが変更されています。\n${error.details.recorded ?? '不明'} → ${error.details.current ?? '不明'}\n続行しますか？`
-            ))
-          )
-            return;
-          body.confirmedBranch = error.details.current;
-        } else throw error;
-        continue;
-      }
-      directory = '';
-      if ($('open-model').value === modelInput) $('open-model').value = '';
-      try {
-        await refreshState();
-      } catch {
-        throw new Error('会話の開始後の状態を確認できません。再試行する前に会話一覧と現在の状態を確認してください。');
-      }
-      return;
+      if (error.details?.kind === 'directory_changed') {
+        if (
+          !(await askConfirmation(
+            `保存済みの作業場所を確認してください。\n${error.details.path}\nこのフォルダーで会話を再開しますか？`
+          ))
+        )
+          return;
+        body.confirmedDirectory = error.details.current;
+      } else if (error.details?.kind === 'agent_deletion_review') {
+        const status =
+          error.details.status === 'removed_from_list'
+            ? 'エージェントは以前、一覧から削除したと応答しています。'
+            : '以前の削除結果は未確認です。';
+        if (
+          !(await askConfirmation(
+            `${status}\n再開すると、エージェントによって会話が再表示されたり、再開が拒否されたりする可能性があります。アプリ側の履歴は保持されています。再開しますか？`
+          ))
+        )
+          return;
+        body.confirmedAgentDeletionAttempt = error.details.attemptId;
+      } else if (error.details?.kind === 'branch_changed') {
+        if (
+          !(await askConfirmation(
+            `ブランチが変更されています。\n${error.details.recorded ?? '不明'} → ${error.details.current ?? '不明'}\n続行しますか？`
+          ))
+        )
+          return;
+        body.confirmedBranch = error.details.current;
+      } else throw error;
+      continue;
     }
-    throw new Error('作業場所を再確認してください。');
-  } finally {
-    if (editor === previousEditor) $('editor-text').disabled = !!editor?.blocked;
+    if ($('open-model').value === modelInput) $('open-model').value = '';
+    try {
+      await refreshState();
+    } catch {
+      throw new Error('会話の開始後の状態を確認できません。再試行する前に会話一覧と現在の状態を確認してください。');
+    }
+    return;
   }
+  throw new Error('作業場所を再確認してください。');
 }
 
 $('workspace-form').addEventListener(
@@ -2315,396 +2284,9 @@ $('prompt').addEventListener('input', (event) => {
 function selectedWorkspace() {
   return state.workspaces.find((item) => String(item.id) === $('workspaces').value);
 }
-function editorBody(item = editor) {
-  return { target: item.session, workspaceId: item.workspaceId, path: item.path };
-}
-function editorKey(item) {
-  return draftKey('file', item.active, item.workspaceId, item.path);
-}
-function localBackup(item) {
-  try {
-    sessionStorage.setItem(
-      editorKey(item),
-      JSON.stringify({ text: $('editor-text').value, revision: item.revision, baseVersion: item.baseVersion })
-    );
-  } catch {
-    $('draft-status').textContent = 'このタブの一時保存に失敗しました。下書きの保存結果を確認してください。';
-  }
-}
-function showDiskConflict(item, file) {
-  if (editor !== item) return;
-  item.reviewedDiskVersion = file.version;
-  $('disk-content').textContent = file.text;
-  $('disk-conflict').hidden = false;
-  $('draft-status').textContent = 'ディスク上の内容が変わりました。内容を確認してください。下書きは保持されています。';
-}
-
-async function flushEditor() {
-  clearTimeout(editorTimer);
-  const item = editor;
-  if (!item) return;
-  if (item.blocked) throw new Error('未保存内容の復元を確認してください。');
-  if (item.writing) {
-    await item.writing;
-    return flushEditor();
-  }
-  const text = $('editor-text').value;
-  if (item.persistedText === text && item.revision !== null) return;
-  if (item.persistedText === text && !item.isNew) return;
-  $('draft-status').textContent = '下書きを保存中…';
-  item.writing = api('/api/drafts/write', {
-    ...editorBody(item),
-    text,
-    baseVersion: item.baseVersion,
-    expectedRevision: item.revision
-  });
-  try {
-    const draft = await item.writing;
-    item.revision = draft.revision;
-    item.persistedText = text;
-    if (editor === item) {
-      if ($('editor-text').value === text) {
-        sessionStorage.removeItem(editorKey(item));
-        $('draft-status').textContent = '下書きを保存しました。';
-      } else localBackup(item);
-    }
-  } catch (error) {
-    if (editor === item) {
-      item.blocked = true;
-      item.recovery = { text: $('editor-text').value, revision: item.revision, baseVersion: item.baseVersion };
-      $('recover-draft').hidden = false;
-      $('editor-text').disabled = true;
-      $('draft-status').textContent = '下書きが競合したか保存に失敗しました。このタブの内容は保持されています。';
-    }
-    throw error;
-  } finally {
-    item.writing = null;
-  }
-  if (editor === item && $('editor-text').value !== item.persistedText) await flushEditor();
-}
-
-async function openEditor(path, isNew = false, searchLocation = null) {
-  const request = ++editorOpenGeneration;
-  const workspace = selectedWorkspace(),
-    session = target(),
-    active = state.active;
-  if (!workspace || !session || !path) throw new Error('会話と作業場所を選択してください。');
-  const current = () =>
-    request === editorOpenGeneration &&
-    sameActive(active, state.active) &&
-    selectedWorkspace()?.id === workspace.id &&
-    (!searchLocation || searchLocation.current());
-  await flushEditor();
-  if (!current()) return;
-  const body = { target: session, workspaceId: workspace.id, path };
-  const file = isNew ? null : await api('/api/files/read', body);
-  const { draft } = await api('/api/drafts/read', body);
-  if (!current()) return;
-  const item = {
-    session,
-    active,
-    workspaceId: workspace.id,
-    path,
-    isNew: isNew && !file,
-    baseVersion: draft ? draft.baseVersion : (file?.version ?? null),
-    revision: draft?.revision ?? null,
-    persistedText: draft?.text ?? file?.text ?? null,
-    blocked: false,
-    writing: null,
-    recovery: null,
-    reviewedDiskVersion: null
-  };
-  let text = item.persistedText ?? '';
-  try {
-    const local = JSON.parse(sessionStorage.getItem(editorKey(item)) || 'null');
-    if (local && typeof local.text === 'string' && local.text !== text) {
-      item.recovery = local;
-      item.blocked = true;
-      $('recover-draft').hidden = false;
-    } else $('recover-draft').hidden = true;
-  } catch {
-    $('recover-draft').hidden = true;
-  }
-  editor = item;
-  $('editor').hidden = false;
-  $('editor-text').disabled = item.blocked;
-  $('editor-title').textContent = path;
-  $('editor-text').value = text;
-  $('disk-conflict').hidden = true;
-  $('disk-content').textContent = '';
-  $('draft-status').textContent = item.blocked
-    ? 'このタブに未保存内容があります。復元するか内容を確認してください。'
-    : 'ファイルを開きました。';
-  if (draft && file && draft.baseVersion !== file.version) showDiskConflict(item, file);
-  if (searchLocation && file && current()) {
-    const position = searchLineOffset({
-      diskText: file.text,
-      displayedText: $('editor-text').value,
-      actualVersion: file.version,
-      expectedVersion: searchLocation.fileVersion,
-      line: searchLocation.line
-    });
-    if (position.status === 'ready' && !item.blocked && !item.reviewedDiskVersion) {
-      positionSearchLine($('editor-text'), searchLocation.line, position.offset, searchLocation.shouldFocus());
-      $('draft-status').textContent = `検索結果の ${searchLocation.line} 行目にカーソルを移しました。`;
-    } else {
-      $('draft-status').textContent +=
-        position.status === 'changed'
-          ? ' 検索後にファイルが変わったため行へ移動していません。再検索してください。'
-          : ' 検索結果は保存済みファイルの行です。下書きの確認が必要なため行へ移動していません。';
-    }
-  }
-  if (isNew && !draft) await flushEditor();
-}
-
-$('recover-draft').addEventListener(
-  'click',
-  guard(async () => {
-    const item = editor;
-    if (!item?.recovery) return;
-    if (!(await askConfirmation('このタブの内容で現在の保存済み下書きを置き換えますか？')) || editor !== item) return;
-    const latest = await api('/api/drafts/read', editorBody(item));
-    if (editor !== item) return;
-    const recovery = item.recovery;
-    item.revision = latest.draft?.revision ?? null;
-    item.baseVersion = recovery.baseVersion ?? null;
-    item.persistedText = latest.draft?.text ?? null;
-    $('editor-text').value = recovery.text;
-    item.recovery = null;
-    item.blocked = false;
-    $('recover-draft').hidden = true;
-    $('editor-text').disabled = false;
-    localBackup(item);
-    await flushEditor();
-  })
-);
-$('rebase-draft').addEventListener(
-  'click',
-  guard(async () => {
-    const item = editor;
-    if (!item?.reviewedDiskVersion || item.blocked) return;
-    const confirmationVersion = item.reviewedDiskVersion;
-    if (
-      !(await askConfirmation(
-        '表示したディスク版に、現在の下書き全体を適用する準備をします。実際の保存は次の操作です。続けますか？'
-      )) ||
-      editor !== item ||
-      item.reviewedDiskVersion !== confirmationVersion
-    )
-      return;
-    $('editor-text').disabled = true;
-    try {
-      await flushEditor();
-      const reviewedVersion = item.reviewedDiskVersion;
-      const file = await api('/api/files/read', editorBody(item));
-      if (editor !== item) return;
-      if (file.version !== reviewedVersion) {
-        showDiskConflict(item, file);
-        throw new Error('確認後にディスク上の内容が再び変更されました。もう一度確認してください。');
-      }
-      const text = $('editor-text').value;
-      const draft = await api('/api/drafts/write', {
-        ...editorBody(item),
-        text,
-        baseVersion: file.version,
-        expectedRevision: item.revision
-      });
-      if (editor !== item) return;
-      item.baseVersion = file.version;
-      item.revision = draft.revision;
-      item.persistedText = text;
-      item.isNew = false;
-      item.reviewedDiskVersion = null;
-      $('disk-conflict').hidden = true;
-      $('disk-content').textContent = '';
-      clearError();
-      $('draft-status').textContent =
-        '下書きの対象を確認したディスク版に更新しました。ファイルに反映するには保存してください。';
-    } finally {
-      if (editor === item) $('editor-text').disabled = item.blocked;
-    }
-  })
-);
-$('editor-text').addEventListener('input', () => {
-  if (!editor) return;
-  localBackup(editor);
-  $('draft-status').textContent = '未保存の変更があります。';
-  clearTimeout(editorTimer);
-  editorTimer = setTimeout(() => flushEditor().catch(showError), 400);
-});
-$('save-file').addEventListener(
-  'click',
-  guard(async () => {
-    const item = editor;
-    if (!item) return;
-    await flushEditor();
-    if (editor !== item || item.revision === null) throw new Error('先に下書きを保存してください。');
-    const text = $('editor-text').value,
-      revision = item.revision;
-    let result;
-    try {
-      result = await api('/api/files/save', { ...editorBody(item), revision });
-    } catch (error) {
-      if (['file_changed', 'file_exists'].includes(error.details?.kind)) {
-        try {
-          showDiskConflict(item, await api('/api/files/read', editorBody(item)));
-        } catch {
-          /* Keep the original conflict and draft. */
-        }
-      }
-      throw error;
-    }
-    if (editor !== item) return;
-    if (item.revision !== revision || $('editor-text').value !== text) {
-      $('draft-status').textContent =
-        '以前の内容を保存しました。新しい編集内容は下書きに残っています。ファイルを再確認してください。';
-      return;
-    }
-    const updated = await api('/api/drafts/write', {
-      ...editorBody(item),
-      text,
-      baseVersion: result.version,
-      expectedRevision: revision
-    });
-    if (editor !== item) return;
-    item.baseVersion = result.version;
-    item.revision = updated.revision;
-    item.persistedText = text;
-    item.isNew = false;
-    clearError();
-    $('draft-status').textContent = 'ファイルを保存しました。下書きも保持しています。';
-  })
-);
-$('reference-file').addEventListener(
-  'click',
-  guard(async () => {
-    const item = editor;
-    if (!item) return;
-    const file = await api('/api/files/read', editorBody(item));
-    if (editor !== item) return;
-    addReference(item.workspaceId, item.path, file.version);
-    $('draft-status').textContent = '保存済みファイルへの参照を追加しました。未保存の下書き本文は含まれません。';
-  })
-);
-$('delete-draft').addEventListener(
-  'click',
-  guard(async () => {
-    const item = editor;
-    if (!item) return;
-    if (item.blocked) throw new Error('競合した下書きを確認してから削除してください。');
-    $('editor-text').disabled = true;
-    $('delete-draft').disabled = true;
-    try {
-      await flushEditor();
-      if (editor !== item) return;
-      const revision = item.revision;
-      if (revision === null) {
-        $('draft-status').textContent = '保存された下書きはありません。';
-        return;
-      }
-      if (
-        !(await askConfirmation(
-          `「${item.path}」のアプリ内下書きを削除します。このタブの一時コピーも削除します。保存済みファイル、ほかのタブ、移行元とバックアップは残ります。SQLite や OS 上のコピーの完全消去は保証されません。`
-        ))
-      )
-        return;
-      if (editor !== item || item.revision !== revision) return;
-      await api('/api/drafts/delete', { ...editorBody(item), revision });
-      if (editor !== item) return;
-      let cleared = true;
-      try {
-        sessionStorage.removeItem(editorKey(item));
-      } catch {
-        cleared = false;
-      }
-      editor = null;
-      $('editor').hidden = true;
-      clearError();
-      if (!cleared) throw new Error('下書きはアプリから削除されましたが、このタブの一時コピーを消去できませんでした。');
-    } finally {
-      $('delete-draft').disabled = false;
-      if (editor === item) $('editor-text').disabled = item.blocked;
-    }
-  })
-);
-
-async function listFiles(after = null) {
-  const workspace = selectedWorkspace(),
-    session = target(),
-    active = state.active;
-  if (!workspace || !session) throw new Error('会話と作業場所を選択してください。');
-  const path = directory;
-  const page = await api('/api/files/list', { target: session, workspaceId: workspace.id, path, after, limit: 100 });
-  if (!sameActive(active, state.active) || selectedWorkspace()?.id !== workspace.id || directory !== path) return;
-  if (!after) $('files').replaceChildren();
-  for (const entry of page.entries) {
-    const button = element(
-      'button',
-      `${entry.kind === 'directory' ? '📁' : entry.kind === 'file' ? '📄' : '↪'} ${entry.name}`
-    );
-    button.type = 'button';
-    button.disabled = !['directory', 'file'].includes(entry.kind);
-    const next = path ? `${path}/${entry.name}` : entry.name;
-    if (entry.kind === 'directory')
-      button.addEventListener(
-        'click',
-        guard(async () => {
-          directory = next;
-          await listFiles();
-        })
-      );
-    if (entry.kind === 'file')
-      button.addEventListener(
-        'click',
-        guard(() => openEditor(next))
-      );
-    $('files').append(button);
-  }
-  if (page.nextAfter) {
-    const more = element('button', 'さらに表示');
-    more.type = 'button';
-    more.addEventListener(
-      'click',
-      guard(async () => {
-        more.remove();
-        await listFiles(page.nextAfter);
-      })
-    );
-    $('files').append(more);
-  }
-  if (page.unsupportedNames)
-    $('files').append(element('p', `表示できないファイル名: ${page.unsupportedNames} 件`, 'muted'));
-  $('file-directory').textContent = path || '/';
-  $('parent-directory').disabled = !path;
-}
-$('refresh-files').addEventListener(
-  'click',
-  guard(() => listFiles())
-);
-$('parent-directory').addEventListener(
-  'click',
-  guard(async () => {
-    directory = directory.split('/').slice(0, -1).join('/');
-    await listFiles();
-  })
-);
 $('workspaces').addEventListener(
   'change',
-  guard(async () => {
-    const next = $('workspaces').value,
-      previous = editor ? String(editor.workspaceId) : selectedWorkspaceValue;
-    try {
-      await flushEditor();
-    } catch (error) {
-      $('workspaces').value = previous;
-      throw error;
-    }
-    selectedWorkspaceValue = next;
-    editor = null;
-    $('editor').hidden = true;
-    directory = '';
-    $('files').replaceChildren();
-    clearSearch();
+  guard(() => {
     clearReview();
     clearMentions();
     clearDiscovery();
@@ -2712,160 +2294,6 @@ $('workspaces').addEventListener(
     render();
   })
 );
-$('new-file-form').addEventListener(
-  'submit',
-  guard(async (event) => {
-    event.preventDefault();
-    await openEditor($('new-file-path').value, true);
-  })
-);
-
-function cancelFileSearch() {
-  const job = activeSearch;
-  activeSearch = null;
-  $('search-cancel').hidden = true;
-  if (!job) return;
-  job.controller.abort();
-  void api('/api/files/search/cancel', { target: job.target, searchId: job.id }).catch(() => {});
-}
-function clearSearch() {
-  cancelFileSearch();
-  searchMore = null;
-  $('search-more').hidden = true;
-  searchCount = 0;
-  searchIncomplete = false;
-  searchSkipped = 0;
-  $('search-results').replaceChildren();
-  $('search-status').textContent = '';
-}
-async function searchFiles(append = false) {
-  const workspace = selectedWorkspace(),
-    session = target();
-  if (!workspace || !session) throw new Error('会話と作業場所を選択してください。');
-  const query = $('search-query').value,
-    mode = $('search-mode').value;
-  if (!query.trim()) throw new Error('検索語を入力してください。');
-  const after = append ? searchMore : null;
-  cancelFileSearch();
-  if (!append) {
-    $('search-results').replaceChildren();
-    searchMore = null;
-    $('search-more').hidden = true;
-    searchCount = 0;
-    searchIncomplete = false;
-    searchSkipped = 0;
-  }
-  const job = { id: crypto.randomUUID(), target: session, controller: new AbortController() };
-  const credential = token;
-  const current = () =>
-    activeSearch === job &&
-    token === credential &&
-    target()?.sessionId === session.sessionId &&
-    target()?.epoch === session.epoch &&
-    selectedWorkspace()?.id === workspace.id &&
-    $('search-query').value === query &&
-    $('search-mode').value === mode;
-  activeSearch = job;
-  $('search-cancel').hidden = false;
-  $('search-status').textContent = '検索中…';
-  try {
-    const page = await api(
-      '/api/files/search',
-      { target: session, workspaceId: workspace.id, searchId: job.id, query, mode, after, limit: 50 },
-      credential,
-      job.controller.signal
-    );
-    if (!current()) return;
-    if (
-      !page ||
-      !Array.isArray(page.results) ||
-      page.results.length > 50 ||
-      page.results.some(
-        (result) =>
-          !result ||
-          typeof result.path !== 'string' ||
-          (mode === 'content' &&
-            (!Number.isSafeInteger(result.line) ||
-              result.line < 1 ||
-              result.line > 1024 * 1024 ||
-              typeof result.snippet !== 'string' ||
-              typeof result.fileVersion !== 'string' ||
-              !/^[a-f0-9]{64}$/.test(result.fileVersion))) ||
-          (mode === 'name' && (result.line !== null || result.snippet !== null || result.fileVersion != null))
-      )
-    ) {
-      throw new Error('ファイル検索の結果を確認できません。');
-    }
-    for (const result of page.results) {
-      const path = visiblePermissionText(result.path).replace(/\n/g, '\\n').replace(/\t/g, '\\t');
-      const label = result.line ? `${path}:${result.line}\n${visiblePermissionText(result.snippet)}` : path;
-      const button = element('button', label);
-      button.type = 'button';
-      const location =
-        result.line === null
-          ? null
-          : {
-              line: result.line,
-              fileVersion: result.fileVersion,
-              current: () =>
-                button.isConnected &&
-                target()?.sessionId === session.sessionId &&
-                target()?.epoch === session.epoch &&
-                selectedWorkspace()?.id === workspace.id &&
-                $('search-query').value === query &&
-                $('search-mode').value === mode,
-              shouldFocus: () => document.activeElement === button
-            };
-      button.addEventListener(
-        'click',
-        guard(() => openEditor(result.path, false, location))
-      );
-      $('search-results').append(button);
-    }
-    searchMore = page.nextAfter;
-    $('search-more').hidden = !searchMore;
-    searchCount += page.results.length;
-    searchIncomplete ||= page.incomplete;
-    searchSkipped += page.skippedFiles;
-    $('search-status').textContent =
-      `${searchCount} 件を表示。${searchIncomplete ? '制限または読み取れない場所があり、検索は一部のみです。' : ''}${searchSkipped ? ` 各ページで延べ ${searchSkipped} 件を確認できませんでした。` : ''}`;
-  } catch (error) {
-    if (!current()) return;
-    if (error.details?.kind === 'search_cursor_changed') {
-      searchMore = null;
-      $('search-more').hidden = true;
-      $('search-status').textContent = error.message;
-    }
-    if (error.name !== 'AbortError') throw error;
-  } finally {
-    if (activeSearch === job) {
-      activeSearch = null;
-      $('search-cancel').hidden = true;
-      if (token !== credential) {
-        searchMore = null;
-        $('search-more').hidden = true;
-        $('search-status').textContent = '認証が更新されました。検索し直してください。';
-      }
-    }
-  }
-}
-$('search-form').addEventListener(
-  'submit',
-  guard(async (event) => {
-    event.preventDefault();
-    await searchFiles();
-  })
-);
-$('search-more').addEventListener(
-  'click',
-  guard(() => searchFiles(true))
-);
-$('search-cancel').addEventListener('click', () => {
-  cancelFileSearch();
-  $('search-status').textContent = '検索を中止しました。';
-});
-$('search-query').addEventListener('input', clearSearch);
-$('search-mode').addEventListener('change', clearSearch);
 
 function clearHistorySearch() {
   historySearchGeneration++;
@@ -3006,7 +2434,7 @@ function maybeShowDesktopNotice(notice, viewGeneration) {
         error: '処理を確認してください。'
       }[notice.kind];
       try {
-        new Notification('acp-local-ide', {
+        new Notification('ACP Local IDE', {
           body,
           ...(notificationPreferences ? { silent: !notificationPreferences.sound } : {})
         });
@@ -3174,7 +2602,7 @@ function saveGoalDraft() {
 function syncGoalContext() {
   const session = target(),
     workspace = selectedWorkspace();
-  const next = session && workspace ? draftKey('goal', state.active, workspace.id) : '';
+  const next = session && workspace ? goalDraftKey(state.active, workspace.id) : '';
   if (next === goalContext) return;
   goalContext = next;
   goalGeneration++;
@@ -3425,7 +2853,7 @@ function scheduleMentions() {
         $('mention-status').textContent =
           `${page.results.length} 件の候補${page.incomplete || page.nextAfter ? '（一部のみ）' : ''}`;
         for (const result of page.results) {
-          const button = element('button', result.path);
+          const button = element('button', visiblePermissionText(result.path));
           button.type = 'button';
           button.addEventListener(
             'click',

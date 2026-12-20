@@ -307,9 +307,9 @@ mod macos {
 
         fn show_message(&self, message: &str) {
             let title = if is_candidate() {
-                "acp-local-ide 配布候補"
+                "ACP Local IDE"
             } else {
-                "acp-local-ide 開発プレビュー"
+                "ACP Local IDE 開発プレビュー"
             };
             let _ = self.show_alert(title, message, &["OK"]);
         }
@@ -640,9 +640,9 @@ mod macos {
         }
         if args.as_slice() == [std::ffi::OsString::from("--help")] {
             let title = if is_candidate() {
-                "acp-local-ide distribution candidate"
+                "ACP Local IDE distribution candidate"
             } else {
-                "acp-local-ide development preview"
+                "ACP Local IDE development preview"
             };
             let maintenance = if is_candidate() {
                 "Offline maintenance: --upgrade-preview-schema DIRECTORY OLD_VERSION"

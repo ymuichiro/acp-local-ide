@@ -1,4 +1,4 @@
-acp-local-ide Windows 開発プレビュー
+ACP Local IDE Windows 開発プレビュー
 
 これは開発途中の未署名プレビューです。Windows 実機での動作、安全性、
 GitHub Copilot CLI との接続は未確認です。正式な配布版ではありません。

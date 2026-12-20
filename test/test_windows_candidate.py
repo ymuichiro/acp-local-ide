@@ -81,7 +81,12 @@ class WindowsCandidateTest(unittest.TestCase):
                 self.assertEqual(
                     archive.read(prefix + "THIRD-PARTY-MINGW-W64.txt"), b"mingw notice"
                 )
+                readme = archive.read(prefix + "CANDIDATE-README.txt").decode("utf-8")
+                self.assertEqual(
+                    readme.splitlines()[0], "ACP Local IDE Windows 配布候補"
+                )
                 helper = archive.read(prefix + "choose-copilot-cli.cmd")
+                self.assertIn(b"Could not start ACP Local IDE.", helper)
                 self.assertIn(
                     b'"%~dp0acp-local-ide-windows-app.exe" --choose-agent\r\n', helper
                 )
@@ -152,9 +157,13 @@ class WindowsCandidateTest(unittest.TestCase):
                 binary, inventory, license_path, license_path, output
             )
             with zipfile.ZipFile(output) as archive:
-                helper = archive.read(
-                    "acp-local-ide-windows-preview/choose-copilot-cli.cmd"
+                prefix = "acp-local-ide-windows-preview/"
+                readme = archive.read(prefix + "PREVIEW-README.txt").decode("utf-8")
+                self.assertEqual(
+                    readme.splitlines()[0], "ACP Local IDE Windows 開発プレビュー"
                 )
+                helper = archive.read(prefix + "choose-copilot-cli.cmd")
+                self.assertIn(b"Could not start ACP Local IDE.", helper)
                 self.assertIn(
                     b'"%~dp0acp-local-ide-windows-preview.exe" --choose-agent\r\n',
                     helper,

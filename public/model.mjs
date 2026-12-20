@@ -4,10 +4,17 @@ export const validTimelineKind = (value) => typeof value === 'string' && timelin
 export const timelineKind = (value) => (validTimelineKind(value) ? value : 'notice');
 export const toolStatusClass = (value) => (['completed', 'failed'].includes(value) ? value : '');
 // A completed turn does not establish the outcome of an unfinished tool.
-export const toolStatusLabel = (item) =>
-  item?.kind === 'tool' && item.closed && !['completed', 'failed'].includes(item.status)
-    ? '結果未確認（CLI の最終通知なし）'
-    : (item?.status ?? '');
+const toolLabels = new Map([
+  ['pending', '待機中'],
+  ['in_progress', '実行中'],
+  ['completed', '完了'],
+  ['failed', '失敗']
+]);
+export function toolStatusLabel(item) {
+  if (item?.kind !== 'tool') return item?.status ?? '';
+  if (item.closed && !toolStatusClass(item.status)) return '結果未確認（CLI の最終通知なし）';
+  return toolLabels.get(item.status) ?? item.status ?? '';
+}
 // This is an explicit CLI startup request, not evidence of the active model.
 export function requestedStartupModel(input) {
   if (typeof input !== 'string' || /\p{Cc}/u.test(input)) throw new Error('モデル ID を確認してください。');

@@ -15,7 +15,6 @@ INPUTS = (
     "public/index.html",
     "public/style.css",
     "public/app.mjs",
-    "public/file-navigation.mjs",
     "public/replay-comparison.mjs",
     "public/replay-library.mjs",
     "public/media-recovery.mjs",

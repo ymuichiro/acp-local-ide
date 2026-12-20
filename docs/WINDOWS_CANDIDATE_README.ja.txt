@@ -1,4 +1,4 @@
-acp-local-ide Windows 配布候補
+ACP Local IDE Windows 配布候補
 
 これは未署名の検証用候補です。Windows 実機での起動、保存、終了、
 GitHub Copilot CLI との接続は未検証です。正式な配布版ではありません。

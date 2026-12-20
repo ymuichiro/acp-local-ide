@@ -1,6 +1,7 @@
 // Probe-only installed Chrome driver. Bootstrap data is received on stdin and
 // never printed or placed in Chrome's process arguments.
 import assert from 'node:assert/strict';
+import { previewSavedConversation } from './browser-history-actions.mjs';
 import { fixtureTrust, openFixture, submitFixtureLogin } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -46,7 +47,6 @@ const result = {
   end_turn: false,
   permission_seen: false,
   workspace_added: false,
-  file_edited: false,
   diff_visible: false,
   second_workspace: false,
   session_resumed: false,
@@ -167,7 +167,7 @@ try {
         20000
       );
       await evaluate(
-        "document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()"
+        "document.querySelector('#new-options').open = true; document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()"
       );
     }
     await waitFor(
@@ -219,7 +219,7 @@ try {
         assistantVisible:assistants.length > 0, markerAfterTrim:assistants.some(node => node.textContent.trim() === ${JSON.stringify(marker)}),
         endTurn:document.querySelector('#run-status')?.textContent === '入力待ち', permissionSeen:${Boolean(setup.toolDecision)}};
     })()`);
-    // Preserve observations made before later file/session operations can fail.
+    // Preserve observations made before later diff/session operations can fail.
     Object.assign(result, {
       user_visible: visible.userVisible,
       assistant_visible: visible.assistantVisible,
@@ -235,39 +235,13 @@ try {
       assert.equal(first.cwd, setup.workspace);
       assert.ok(first.sessionId && first.epoch && first.agentProfileId && Number.isSafeInteger(first.rowId));
 
-      result.stage = 'files';
-      await evaluate("document.querySelector('#rust-files-toggle').click()");
-      await waitFor(
-        "[...document.querySelectorAll('#rust-files-list button')].some(button => button.textContent === 'synthetic-edit.txt')",
-        20000
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(button => button.textContent === 'synthetic-edit.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor')?.hidden && document.querySelector('#rust-file-text')?.value === 'before\\n'",
-        20000
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = 'after\\n';
-        document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor(
-        "document.querySelector('#rust-file-status')?.textContent.includes('下書きを保存しました') && !document.querySelector('#rust-file-save')?.disabled",
-        20000
-      );
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-status')?.textContent.includes('ファイルを保存しました')",
-        20000
-      );
-      result.file_edited = true;
-
       result.stage = 'diff';
       await evaluate("document.querySelector('#diff-toggle').click()");
       await waitFor("document.querySelector('#diff-output')?.textContent.includes('+after')", 20000);
       result.diff_visible = true;
 
       result.stage = 'second_workspace';
-      await evaluate(`document.querySelector('#add-workspace').click();
+      await evaluate(`document.querySelector('#rail-workspace').click();
         document.querySelector('#workspace-path').value = ${JSON.stringify(setup.workspaceTwo)};
         document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
         document.querySelector('#workspace-form').requestSubmit()`);
@@ -278,7 +252,7 @@ try {
         20000
       );
       await evaluate(`document.querySelector('#new-cwd').value = ${JSON.stringify(setup.workspaceTwo)};
-        document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()`);
+        document.querySelector('#new-options').open = true; document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()`);
       await waitFor(
         `(async () => {
         const token = window.fixtureToken;
@@ -292,13 +266,7 @@ try {
 
       result.stage = 'resume_row';
       const firstKey = JSON.stringify(['profile', first.agentProfileId, first.sessionId, first.rowId]);
-      await waitFor(
-        `!![...document.querySelectorAll('.session-entry')].find(entry => entry.querySelector('.session-row')?.dataset.sessionKey === ${JSON.stringify(firstKey)})?.querySelector('.rust-preview-history')`,
-        20000
-      );
-      await evaluate(
-        `[...document.querySelectorAll('.session-entry')].find(entry => entry.querySelector('.session-row')?.dataset.sessionKey === ${JSON.stringify(firstKey)}).querySelector('.rust-preview-history').click()`
-      );
+      await previewSavedConversation(evaluate, waitFor, { key: firstKey });
       result.stage = 'resume_view';
       await waitFor(
         "!document.querySelector('#rust-resume-model')?.hidden && !document.querySelector('#rust-resume-model')?.disabled",
@@ -361,11 +329,7 @@ try {
     result.end_turn &&
     (setup.ui !== 'existing' || result.history_reloaded) &&
     (!setup.uiStart ||
-      (result.workspace_added &&
-        result.file_edited &&
-        result.diff_visible &&
-        result.second_workspace &&
-        result.session_resumed)) &&
+      (result.workspace_added && result.diff_visible && result.second_workspace && result.session_resumed)) &&
     (setup.toolDecision === 'reject' || (result.assistant_visible && result.marker_after_trim)) &&
     result.permission_seen === Boolean(setup.toolDecision);
   result.stage = 'completed';

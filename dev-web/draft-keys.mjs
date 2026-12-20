@@ -1,15 +1,14 @@
-export function draftKey(kind, active, ...parts) {
+export function goalDraftKey(active, workspaceId) {
   if (
     typeof active?.agentProfileId !== 'string' ||
     !active.agentProfileId ||
     typeof active.sessionId !== 'string' ||
     !active.sessionId ||
-    !['file', 'goal'].includes(kind) ||
-    parts.some((part) => typeof part !== 'string' && !Number.isSafeInteger(part))
+    (typeof workspaceId !== 'string' && !Number.isSafeInteger(workspaceId))
   ) {
     throw new Error('下書きの会話を確認できませんでした。');
   }
-  return `acp-preview-v2:${JSON.stringify([kind, active.agentProfileId, active.sessionId, ...parts])}`;
+  return `acp-preview-v2:${JSON.stringify(['goal', active.agentProfileId, active.sessionId, workspaceId])}`;
 }
 
 export function otherAttachmentBytes(drafts, currentKey) {

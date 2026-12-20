@@ -1,5 +1,6 @@
 // Isolated Chrome, Rust server and synthetic ACP only; no external model call.
 import assert from 'node:assert/strict';
+import { openHistoryTools } from './browser-history-actions.mjs';
 import { createFixtureTrust, openFixture } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -177,9 +178,8 @@ try {
           await waitFor("!document.querySelector('#discover-sessions').disabled");
           await evaluate("document.querySelector('#discover-sessions').click()");
         } else {
-          await evaluate(
-            "document.querySelector('#sidebar-toggle').click(); document.querySelector('#rust-discovery').open = true"
-          );
+          await openHistoryTools(evaluate, waitFor);
+          await evaluate("document.querySelector('#rust-discovery').open = true");
           await waitFor("!document.querySelector('#rust-discovery-search').disabled");
           await evaluate("document.querySelector('#rust-discovery-search').click()");
         }

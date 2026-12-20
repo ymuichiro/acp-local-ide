@@ -71,15 +71,15 @@ fn show_startup_error(error: &anyhow::Error) {
         "PREVIEW-README.txt"
     };
     let message: Vec<u16> = format!(
-        "acp-local-ide を起動できませんでした。\n\n{details}\n\nエラーと同梱の {readme} を確認してください。"
+        "ACP Local IDE を起動できませんでした。\n\n{details}\n\nエラーと同梱の {readme} を確認してください。"
     )
     .encode_utf16()
     .chain(Some(0))
     .collect();
     let title: Vec<u16> = if is_candidate() {
-        "acp-local-ide 配布候補"
+        "ACP Local IDE 配布候補"
     } else {
-        "acp-local-ide 開発プレビュー"
+        "ACP Local IDE 開発プレビュー"
     }
     .encode_utf16()
     .chain(Some(0))

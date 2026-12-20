@@ -136,7 +136,7 @@ try {
   await command('Page.enable');
   await openFixture(command, evaluate, setup);
   await waitFor(
-    "!location.hash && document.querySelector('#run-status')?.textContent === '入力待ち' && !!document.querySelector('#all-logs')"
+    "!location.hash && document.querySelector('#run-status')?.textContent === '入力待ち' && !!document.querySelector('#rail-export')"
   );
   await evaluate(`{
     window.confirm = () => true;
@@ -152,7 +152,7 @@ try {
       close: async () => { window.largeClosed = true; },
       abort: async () => { window.largeAborted = true; }
     })});
-    document.querySelector('#all-logs').click(); document.querySelector('#export-format').value = 'jsonl';
+    document.querySelector('#rail-export').click(); document.querySelector('#export-format').value = 'jsonl';
     document.querySelector('#export-form').requestSubmit();
   }`);
   await waitFor("window.largeClosed === true && !document.querySelector('#export-dialog').open");

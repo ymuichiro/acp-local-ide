@@ -5,9 +5,11 @@ import argparse
 import hashlib
 import os
 import plistlib
+import re
 import shutil
 import stat
 import sys
+import tomllib
 from pathlib import Path
 
 from check_lucide_icons import ROOT, load_sources, sprite, sprite_bounds
@@ -15,6 +17,14 @@ from inventory_ui_assets import read_regular
 from macos_app_icon import compile_app_icon
 
 CARGO_NOTICE = ROOT / "docs/macos-cargo-license-inventory.txt"
+
+
+def package_version() -> str:
+    with (ROOT / "Cargo.toml").open("rb") as source:
+        version = tomllib.load(source)["package"]["version"]
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise ValueError("the package version must use three numeric components")
+    return version
 
 
 def checked_cargo_notice() -> bytes:
@@ -88,6 +98,7 @@ def build(binary: Path, output: Path) -> None:
     output = output.absolute()
     if output.suffix != ".app" or not output.parent.is_dir():
         raise ValueError("output must be a new .app in an existing directory")
+    version = package_version()
     lucide_license, expected_sprite = verified_lucide_notice()
     cargo_notice = checked_cargo_notice()
     source_fd = os.open(binary, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -130,19 +141,19 @@ def build(binary: Path, output: Path) -> None:
             raise ValueError("binary changed while the preview bundle was copied")
     executable.chmod(0o755)
     info = {
-        "CFBundleDisplayName": "acp-local-ide Preview",
+        "CFBundleDisplayName": "ACP Local IDE Preview",
         "CFBundleExecutable": executable.name,
         "CFBundleIdentifier": "local.acp-local-ide.preview",
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "acp-local-ide Preview",
+        "CFBundleName": "ACP Local IDE Preview",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.1.0",
+        "CFBundleShortVersionString": version,
         "CFBundleVersion": "1",
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
     }
     note = (
-        "acp-local-ide 開発プレビュー\n"
+        "ACP Local IDE 開発プレビュー\n"
         "このアプリは Developer ID 未署名・未公証の試作品です。実利用データには使用しないでください。\n"
         "Google Chrome と利用者が用意した Copilot CLI が別途必要です。\n"
         "自動検出できない CLI はアプリメニューから実行ファイルを選択できます。\n"
@@ -150,7 +161,7 @@ def build(binary: Path, output: Path) -> None:
         "アプリと画面アイコンのライセンス: このフォルダーの LICENSE と LICENSE-LUCIDE\n"
         "Cargo 依存通知は THIRD-PARTY-CARGO.txt に含まれます。\n"
         "開発用保存先: ~/Library/Application Support/acp-local-ide-desktop-preview\n"
-        "終了: メニューバーの「acp-local-ide プレビューを終了」\n"
+        "終了: メニューバーの「ACP Local IDE プレビューを終了」\n"
         "停止済み合成データの保守: Contents/MacOS/acp-local-ide-preview-app --help\n"
         "正式配布物ではありません。\n"
     )

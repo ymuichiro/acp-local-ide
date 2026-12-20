@@ -240,7 +240,8 @@ function resumeFixture(reply) {
     'new-cwd': {},
     'rust-request-yolo': { checked: true },
     'rust-new-model': {},
-    'new-context': {}
+    'new-context': {},
+    'new-options': { open: false }
   };
   const dialogs = [];
   scope.$ = (id) => fields[id];
@@ -266,6 +267,21 @@ function resumeFixture(reply) {
     dialogs
   };
 }
+
+test('new chat exposes non-default context and resets model and permission on each open', () => {
+  const f = resumeFixture(() => {});
+  f.scope.S.active.requestedContext = 'long_context';
+  f.scope.newChat();
+  assert.equal(f.fields['new-options'].open, true);
+  assert.equal(f.fields['new-context'].value, 'long_context');
+  f.fields['rust-new-model'].value = 'demo-gpt';
+  f.fields['rust-request-yolo'].checked = true;
+  f.scope.S.active.requestedContext = 'inherit';
+  f.scope.newChat();
+  assert.equal(f.fields['new-options'].open, false);
+  assert.equal(f.fields['rust-new-model'].value, '');
+  assert.equal(f.fields['rust-request-yolo'].checked, false);
+});
 
 test('selecting the live conversation preserves its CLI session and an explicit model still reopens it', async () => {
   const f = resumeFixture((_scope, _destination, _context, _yolo, _fusion, model) => {
@@ -424,12 +440,10 @@ function developmentFixture(reply, confirm = async () => true, refreshState = as
   const end = source.indexOf("\n$('workspace-form').addEventListener", begin);
   assert.ok(begin >= 0 && end > begin, 'development open orchestration must be present');
   const active = { sessionId: 'active', epoch: 'epoch' };
-  const editor = { blocked: false };
   const elements = {
     'request-yolo': { checked: false },
     'open-context': { value: 'inherit' },
     'open-model': { value: '' },
-    'editor-text': { disabled: false },
     prompt: {
       focus: () => {
         scope.focused++;
@@ -439,7 +453,6 @@ function developmentFixture(reply, confirm = async () => true, refreshState = as
   const scope = {
     attachmentReading: false,
     state: { active },
-    editor,
     activeGeneration: 4,
     online: true,
     savedHistory: null,
@@ -448,11 +461,9 @@ function developmentFixture(reply, confirm = async () => true, refreshState = as
     target: () => ({ sessionId: active.sessionId, epoch: active.epoch }),
     requestedStartupModel,
     sameActive: (a, b) => a?.sessionId === b?.sessionId && a?.epoch === b?.epoch,
-    flushEditor: async () => {},
     clearError: () => {},
     askConfirmation: confirm,
-    refreshState,
-    directory: ''
+    refreshState
   };
   const calls = [];
   scope.api = async (path, body) => {
@@ -497,8 +508,10 @@ test('development view sends a model only when explicitly entered for a start or
 test('development view does not start if the model input changes during preparation', async () => {
   const f = developmentFixture(() => assert.fail('must not start'));
   f.elements['open-model'].value = 'gpt-6-luna';
-  f.scope.flushEditor = async () => {
+  f.elements['request-yolo'].checked = true;
+  f.scope.askConfirmation = async () => {
     f.elements['open-model'].value = 'changed';
+    return true;
   };
   await assert.rejects(f.openNew(), /モデルの入力が変わった/);
   assert.equal(f.calls.length, 0);
@@ -507,8 +520,10 @@ test('development view does not start if the model input changes during preparat
 test('development view does not resume if the model input changes during preparation', async () => {
   const f = developmentFixture(() => assert.fail('must not resume'));
   f.elements['open-model'].value = 'gpt-6-luna';
-  f.scope.flushEditor = async () => {
+  f.elements['request-yolo'].checked = true;
+  f.scope.askConfirmation = async () => {
     f.elements['open-model'].value = 'changed';
+    return true;
   };
   await assert.rejects(f.open(), /モデルの入力が変わった/);
   assert.equal(f.calls.length, 0);
@@ -529,7 +544,6 @@ test('development view shows a missing-session response after the old session cl
   );
   await assert.rejects(f.open(), (error) => error === missing);
   assert.equal(f.calls.length, 1);
-  assert.equal(f.elements['editor-text'].disabled, false);
 });
 
 test('development view never retries a branch confirmation for a changed target', async () => {

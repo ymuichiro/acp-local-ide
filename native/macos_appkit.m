@@ -290,7 +290,7 @@ uint8_t acp_mac_open_chrome(AcpMacString address, void *context, AcpMacChromeCom
     if (_initialRuntimeTitle != nil) {
         self.runtimeItem = [self addStatus:_initialRuntimeTitle toMenu:appMenu];
     }
-    NSString *quit = _candidate ? @"acp-local-ide 配布候補を終了" : @"acp-local-ide プレビューを終了";
+    NSString *quit = _candidate ? @"ACP Local IDE 配布候補を終了" : @"ACP Local IDE プレビューを終了";
     [appMenu addItemWithTitle:quit action:@selector(terminate:) keyEquivalent:@"q"];
     root.submenu = appMenu;
     [menu addItem:root];

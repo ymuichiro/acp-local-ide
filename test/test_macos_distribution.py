@@ -307,6 +307,7 @@ class DistributionTest(unittest.TestCase):
                     f'launcher="$HOME"/Applications/{launcher}\n'.encode(),
                     result.read("README.txt"),
                 )
+                self.assertNotIn("検証用リリース".encode(), result.read("README.txt"))
                 self.assertIn(launcher, result.namelist())
             for command in commands:
                 if "notarytool" in command:

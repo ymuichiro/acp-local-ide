@@ -4,17 +4,16 @@
 import argparse
 import os
 import plistlib
-import re
 import shutil
 import stat
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 from build_macos_preview import (
     binary_contains,
     copy_app_license,
+    package_version,
     verified_lucide_notice,
 )
 from macos_app_icon import compile_app_icon
@@ -26,10 +25,7 @@ def build(binary: Path, output: Path, cargo_about: str) -> None:
     output = output.absolute()
     if output.suffix != ".app" or not output.parent.is_dir():
         raise ValueError("output must be a new .app in an existing directory")
-    with (ROOT / "Cargo.toml").open("rb") as source:
-        version = tomllib.load(source)["package"]["version"]
-    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise ValueError("the package version must use three numeric components")
+    version = package_version()
     lucide_license, _ = verified_lucide_notice()
     notice = complete_cargo_notice(cargo_about)
     if not notice or notice.startswith(b"INCOMPLETE THIRD-PARTY CARGO NOTICES"):
@@ -109,7 +105,7 @@ def build(binary: Path, output: Path, cargo_about: str) -> None:
     (resources / "LICENSE-LUCIDE").write_bytes(lucide_license)
     (resources / "THIRD-PARTY-CARGO.txt").write_bytes(notice)
     (resources / "CANDIDATE-README.txt").write_text(
-        "acp-local-ide 配布候補\n"
+        "ACP Local IDE 配布候補\n"
         "これは未署名・未公証の検証用候補で、正式版ではありません。\n"
         "保存データ全体のバックアップ・復元機能はありません。会話記録は画面から JSONL で書き出してください。\n"
         "JSONL に設定、Copilot CLI 側の会話・認証情報は含まれません。\n"
@@ -122,11 +118,11 @@ def build(binary: Path, output: Path, cargo_about: str) -> None:
         encoding="utf-8",
     )
     info = {
-        "CFBundleDisplayName": "acp-local-ide Candidate",
+        "CFBundleDisplayName": "ACP Local IDE",
         "CFBundleExecutable": executable.name,
         "CFBundleIdentifier": "com.ymuichiro.acplocalide",
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "acp-local-ide Candidate",
+        "CFBundleName": "ACP Local IDE",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,

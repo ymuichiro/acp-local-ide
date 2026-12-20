@@ -69,7 +69,6 @@ def run_headless_browser(node, root, setup, directory, browser_env, recorder):
             "end_turn",
             "permission_seen",
             "workspace_added",
-            "file_edited",
             "diff_visible",
             "second_workspace",
             "session_resumed",
@@ -352,6 +351,10 @@ def run(
                     timeout=10,
                     check=True,
                 )
+            # Seed a working-tree change for the Git diff viewer.
+            (directory / "workspace" / "synthetic-edit.txt").write_text(
+                "after\n", encoding="utf-8"
+            )
         denied_base = Path("/private/var/folders")
         parents = (
             [
@@ -601,15 +604,17 @@ def run(
                     decision=tool_decision,
                     expected_marker_state=marker_ok,
                 )
-            edit_ok = True
+            fixture_preserved = True
             if headless_existing_ui and ui_start:
                 edited = directory / "workspace" / "synthetic-edit.txt"
-                edit_ok = (
+                fixture_preserved = (
                     not edited.is_symlink()
                     and edited.is_file()
                     and edited.read_bytes() == b"after\n"
                 )
-                recorder.record(event="synthetic_file_result", expected_content=edit_ok)
+                recorder.record(
+                    event="synthetic_file_result", expected_content=fixture_preserved
+                )
             fallback_used = fallback_marker.exists() or fallback_marker.is_symlink()
             if selected_cli:
                 recorder.record(
@@ -628,7 +633,7 @@ def run(
                 and browser_result["success"]
                 and gate.requests == expected_requests
                 and marker_ok
-                and edit_ok
+                and fixture_preserved
                 and (not selected_cli or not fallback_used)
                 and (
                     not reference

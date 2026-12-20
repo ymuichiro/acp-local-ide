@@ -1,5 +1,6 @@
 // Isolated Chrome, Rust server and synthetic ACP; no external model request.
 import assert from 'node:assert/strict';
+import { previewSavedConversation } from './browser-history-actions.mjs';
 import { createFixtureTrust, openFixture, submitFixtureLogin } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -626,17 +627,7 @@ try {
       const savedKey = sessionIdentity(before);
       const savedRow = `[...document.querySelectorAll('#history .session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(savedKey)})`;
       const openSavedHistory = async () => {
-        await evaluate(`(() => {
-          const trigger = document.querySelector('#sidebar-toggle');
-          if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-        })()`);
-        await waitFor(`(() => {
-          const button = ${savedRow}?.parentElement.querySelector('.rust-preview-history');
-          if (!button || button.disabled || button.closest('[hidden], [inert]') || !button.getClientRects().length)
-            return false;
-          button.click();
-          return true;
-        })()`);
+        await previewSavedConversation(evaluate, waitFor, { key: savedKey });
         await waitFor(
           `${savedRow}?.getAttribute('aria-current') === 'true' && document.querySelector('#messages').textContent.includes('synthetic approval layout')`
         );
@@ -773,11 +764,7 @@ try {
       assert.ok(sessions[before.sessionId]);
       delete sessions[before.sessionId];
       await fs.writeFile(sessionFile, JSON.stringify(sessions));
-      await evaluate("document.querySelector('#sidebar-toggle').click()");
-      const savedHistory =
-        "[...document.querySelectorAll('.rust-preview-history')].find(button => button.getAttribute('aria-label').includes('更新された合成会話'))";
-      await waitFor(`!!${savedHistory}`);
-      await evaluate(`${savedHistory}.click()`);
+      await previewSavedConversation(evaluate, waitFor, { title: '更新された合成会話' });
       await waitFor(
         "!document.querySelector('#resume-view').disabled && !document.querySelector('#resume-view').hidden"
       );

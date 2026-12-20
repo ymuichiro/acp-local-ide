@@ -1,5 +1,6 @@
 // Opt-in measurement: temporary synthetic data and an isolated headless Chrome profile.
 import assert from 'node:assert/strict';
+import { runHistoryCommand } from './browser-history-actions.mjs';
 import { fixtureTrust, openFixture } from './browser-https.mjs';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -216,11 +217,15 @@ try {
       return response;
     };
   })()`);
+  let bodyMode = false;
   const measure = async (query, body, count, partial) => {
+    if (bodyMode !== body) {
+      await runHistoryCommand(evaluate, waitFor, body ? '会話の本文を検索' : '会話履歴');
+      bodyMode = body;
+    }
     const result = await evaluate(`(async () => {
-      const query = ${JSON.stringify(query)}, body = ${body}, expected = ${count}, partial = ${partial};
-      const input = document.querySelector('#search'), toggle = document.querySelector('#search-body');
-      toggle.checked = body;
+      const query = ${JSON.stringify(query)}, expected = ${count}, partial = ${partial};
+      const input = document.querySelector('#search');
       const pagesStart = window.benchmarkPages.length;
       return await new Promise((resolve, reject) => {
         const history = document.querySelector('#history');
@@ -229,11 +234,11 @@ try {
           const pages = window.benchmarkPages.slice(pagesStart);
           if (!pages.length || pages.some(p => p.query !== query || !p.ok) ||
               input.value !== query || history.querySelectorAll('.session-row').length !== expected ||
-              document.querySelector('#search-note').hidden === partial) return;
+              Boolean(history.querySelector('.search-note')) !== partial) return;
           observer.disconnect(); clearTimeout(timeout);
           requestAnimationFrame(() => requestAnimationFrame(() => resolve({
             ms: performance.now() - started, pages, count: history.querySelectorAll('.session-row').length,
-            partial: !document.querySelector('#search-note').hidden
+            partial: Boolean(history.querySelector('.search-note'))
           })));
         });
         observer.observe(history, {childList:true});

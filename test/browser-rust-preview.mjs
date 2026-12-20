@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { openHistoryTools, runHistoryCommand } from './browser-history-actions.mjs';
 import { verifyPromptQueue } from './browser-prompt-queue.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -77,23 +78,17 @@ try {
   await fs.writeFile(path.join(setup.workspace, 'tracked.txt'), 'working synthetic content\n');
   await fs.writeFile(path.join(setup.workspace, 'untracked.txt'), 'untracked synthetic content\n');
   await fs.writeFile(path.join(setup.workspace, 'reference-synthetic.txt'), 'saved reference content\n');
-  const multilineSearchPath = path.join(setup.workspace, 'multi-hit.txt');
-  const multilineSearchText = Array.from({ length: 52 }, (_, index) => `shared-needle ${index + 1}\n`).join('');
-  await fs.writeFile(multilineSearchPath, multilineSearchText);
   const directionalSearchName = 'bidi-\u202e-test.txt';
   await fs.writeFile(path.join(setup.workspace, directionalSearchName), 'directional synthetic content\n');
   await fs.mkdir(path.join(setup.workspace, 'synthetic-files'));
   await Promise.all(
-    Array.from({ length: 105 }, (_, index) =>
+    Array.from({ length: 9 }, (_, index) =>
       fs.writeFile(
         path.join(setup.workspace, 'synthetic-files', `file-${String(index).padStart(3, '0')}.txt`),
         `synthetic ${index}\n`
       )
     )
   );
-  await fs.writeFile(path.join(setup.workspace, 'synthetic-files', 'file-002.txt'), '\uFEFFfirst\r\nsecond\r\n');
-  await fs.writeFile(path.join(setup.workspace, 'synthetic-files', 'file-003.txt'), 'first\r\nsecond\n');
-  await fs.symlink('file-000.txt', path.join(setup.workspace, 'synthetic-files', 'link.txt'));
   const gitStatus = git('status', '--porcelain=v1');
   const origin = new URL(setup.url).origin;
   chrome = spawn(
@@ -196,8 +191,6 @@ try {
       await evalPage(`JSON.stringify({error:document.querySelector('#error')?.textContent, errorMessage:document.querySelector('#error-message')?.textContent,
       agentError:document.querySelector('#agent-error')?.textContent, connection:document.querySelector('#connection')?.textContent,
       phase:document.querySelector('#phase')?.textContent, dialog:document.querySelector('#confirmation-dialog')?.open,
-      fileTitle:document.querySelector('#rust-file-title')?.textContent, fileContent:document.querySelector('#rust-file-content')?.textContent,
-      fileStatus:document.querySelector('#rust-file-status')?.textContent, fileSelection:document.querySelector('#rust-file-text')?.selectionStart,
       goal:document.querySelector('#rust-goal-notice')?.textContent,
       discovery:document.querySelector('#rust-discovery-status')?.textContent,
       discoveryResults:document.querySelector('#rust-discovery-results')?.textContent,
@@ -375,80 +368,12 @@ try {
   assert.equal(git('status', '--porcelain=v1'), gitStatus);
   assert.equal(await fs.readFile(path.join(setup.workspace, 'tracked.txt'), 'utf8'), 'working synthetic content\n');
   assert.equal(await fs.readFile(path.join(setup.workspace, 'untracked.txt'), 'utf8'), 'untracked synthetic content\n');
-  await evaluate(`document.querySelector('#search-mode').value = 'content';
-    document.querySelector('#search-mode').dispatchEvent(new Event('change', {bubbles:true}));
-    document.querySelector('#search-query').value = 'shared-needle';
-    document.querySelector('#search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#search-form').requestSubmit()`);
-  await waitFor(
-    "document.querySelectorAll('#search-results button').length === 50 && !document.querySelector('#search-more').hidden"
-  );
-  await evaluate("document.querySelector('#search-more').click()");
-  await waitFor(
-    "document.querySelectorAll('#search-results button').length === 52 && document.querySelector('#search-more').hidden"
-  );
-  assert.match(
-    await evaluate("document.querySelector('#search-results button:last-child').textContent"),
-    /multi-hit\.txt:52/
-  );
-  assert.match(await evaluate("document.querySelector('#search-status').textContent"), /52 件を表示/);
-  await evaluate("document.querySelector('#search-results button:last-child').click()");
-  await waitFor(
-    "document.querySelector('#editor-text').selectionStart === document.querySelector('#editor-text').value.indexOf('shared-needle 52') && document.querySelector('#draft-status').textContent.includes('52 行目')"
-  );
-  await evaluate(`document.querySelector('#editor-text').value = 'local draft\\n' + document.querySelector('#editor-text').value;
-    document.querySelector('#editor-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-  await waitFor("document.querySelector('#draft-status').textContent.includes('下書きを保存しました')");
-  await evaluate("document.querySelector('#search-results button:last-child').click()");
-  await waitFor(
-    "document.querySelector('#draft-status').textContent.includes('下書きの確認が必要なため行へ移動していません')"
-  );
-  await evaluate(`document.querySelector('#editor-text').value = document.querySelector('#editor-text').value.replace('local draft\\n', '');
-    document.querySelector('#editor-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-  await waitFor("document.querySelector('#draft-status').textContent.includes('下書きを保存しました')");
-  await evaluate(`window.originalNavigationFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const response = await window.originalNavigationFetch.apply(this, arguments);
-      if (new URL(typeof input === 'string' ? input : input.url, location.href).pathname === '/api/files/read') {
-        window.fetch = window.originalNavigationFetch;
-        await new Promise(resolve => { window.releaseNavigationRead = resolve; });
-      }
-      return response;
-    };
-    const button = document.querySelector('#search-results button:last-child'); button.focus(); button.click()`);
-  await waitFor("typeof window.releaseNavigationRead === 'function'");
-  await evaluate("document.querySelector('#search-query').focus(); window.releaseNavigationRead()");
-  await waitFor("document.querySelector('#draft-status').textContent.includes('52 行目')");
-  assert.equal(await evaluate('document.activeElement.id'), 'search-query');
-  await evaluate("document.querySelector('#search-form').requestSubmit()");
-  await waitFor(
-    "document.querySelectorAll('#search-results button').length === 50 && !document.querySelector('#search-more').hidden"
-  );
-  await fs.writeFile(multilineSearchPath, `changed\n${multilineSearchText}`);
-  await evaluate("document.querySelector('#search-results button').click()");
-  await waitFor("document.querySelector('#draft-status').textContent.includes('検索後にファイルが変わったため')");
-  await evaluate("document.querySelector('#search-more').click()");
-  await waitFor(
-    "document.querySelector('#search-status').textContent.includes('検索対象のファイルが変わりました') && document.querySelector('#search-more').hidden"
-  );
-  assert.equal(await evaluate("document.querySelectorAll('#search-results button').length"), 50);
-  await evaluate("document.querySelector('#delete-draft').click()");
-  await waitFor("document.querySelector('#confirmation-dialog').open");
-  await evaluate("document.querySelector('#confirmation-accept').click()");
-  await waitFor("document.querySelector('#editor').hidden");
-  await fs.writeFile(multilineSearchPath, multilineSearchText);
-  await evaluate("document.querySelector('#error').hidden = true; document.querySelector('#error').textContent = ''");
-  await evaluate(`document.querySelector('#search-mode').value = 'name';
-    document.querySelector('#search-mode').dispatchEvent(new Event('change', {bubbles:true}));
-    document.querySelector('#search-query').value = 'bidi-';
-    document.querySelector('#search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#search-form').requestSubmit()`);
-  await waitFor("document.querySelectorAll('#search-results button').length === 1");
-  const devDirectionalLabel = await evaluate("document.querySelector('#search-results button').textContent");
+  await evaluate(`document.querySelector('#prompt').value = '@bidi-';
+    document.querySelector('#prompt').dispatchEvent(new Event('input', {bubbles:true}))`);
+  await waitFor("document.querySelectorAll('#mention-results button').length === 1");
+  const devDirectionalLabel = await evaluate("document.querySelector('#mention-results button').textContent");
   assert.ok(devDirectionalLabel.includes('\\u202e') && !devDirectionalLabel.includes('\u202e'));
-  await evaluate("document.querySelector('#search-results button').click()");
-  await waitFor("document.querySelector('#editor-text').value === 'directional synthetic content\\n'");
-  await evaluate("document.querySelector('#reference-file').click()");
+  await evaluate("document.querySelector('#mention-results button').click()");
   await waitFor("document.querySelector('#prompt-references button')?.textContent.includes('bidi-')");
   await selectSyntheticImage();
   await waitFor("document.querySelector('#attachment-status')?.textContent === '1 枚を選択中'");
@@ -889,7 +814,17 @@ try {
   await waitFor(
     "!!document.querySelector('#connection-text') && !location.hash && document.querySelector('#messages')?.textContent.includes('Received 1 image(s).') && document.querySelectorAll('.session-row').length >= 2"
   );
-  assert.equal(await evaluate("document.querySelector('.app-brand strong').textContent"), 'acp-local-ide');
+  assert.equal(
+    await evaluate(`(() => {
+    const header = document.querySelector('#app-header');
+    const title = header.querySelector('#session-title');
+    const actions = header.querySelector('#usage-toggle');
+    const bounds = title.getBoundingClientRect(), control = actions.getBoundingClientRect();
+    return !!title.textContent && !!header.querySelector('#workspace-name').textContent &&
+      bounds.top < control.bottom && control.top < bounds.bottom && header.scrollWidth <= header.clientWidth + 1;
+  })()`),
+    true
+  );
   const iconGeometry = await evaluate(`(() => {
     const symbols = [...document.querySelectorAll('.icon-sprite symbol')];
     const probe = document.createElement('div');
@@ -927,6 +862,25 @@ try {
     "document.querySelector('#sidebar-toggle').focus(); document.querySelector('#sidebar-toggle').click()"
   );
   await waitFor("!document.querySelector('#sidebar').hidden");
+  assert.equal(
+    await evaluate(`[...document.querySelectorAll('#history .session-row')].every(row =>
+    row.children.length === 1 && row.firstElementChild.matches('.session-name') &&
+    row.hasAttribute('aria-description') && row.parentElement.querySelector('[data-session-action=manage]'))`),
+    true
+  );
+  const verifyRailSelection = async (id) => {
+    await waitFor(`document.querySelector('#${id}').getAttribute('aria-expanded') === 'true'`);
+    assert.equal(
+      await evaluate(`(() => {
+      const button = document.getElementById(${JSON.stringify(id)});
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      return !panel.hidden && getComputedStyle(button, '::before').content === 'none' &&
+        getComputedStyle(button).backgroundColor !== getComputedStyle(document.querySelector('#new-chat')).backgroundColor;
+    })()`),
+      true
+    );
+  };
+  await verifyRailSelection('sidebar-toggle');
   const manageReplayAction = `[...document.querySelectorAll('#history .session-row')]
     .find(row => row.dataset.sessionKey === ${JSON.stringify(replayRowKey)})?.parentElement.querySelector('[data-session-action=manage]')`;
   await waitFor(`!!(${manageReplayAction})`);
@@ -1039,11 +993,14 @@ try {
     assert.equal(await evaluate("document.querySelector('#rust-persistent-composer')"), null);
     await verifyPromptQueue(evaluate, waitFor);
     await evaluate("document.querySelector('#usage-toggle').click()");
+    await waitFor("!document.querySelector('#usage-popover').hidden");
+    await evaluate("document.querySelector('#usage-popover details.raw-section > summary').click()");
+    await waitFor("document.querySelector('#usage-popover details.raw-section').open");
     await waitFor("document.querySelector('#aic-source').textContent.includes('ACP usage_update')");
     assert.equal(await evaluate("!!document.querySelector('#refresh-usage, #refresh-quota, #quota-source')"), false);
     await evaluate("document.querySelector('#usage-close').click()");
-    await evaluate(`document.querySelector('#sidebar-toggle').click();
-    document.querySelector('#rust-discovery').open = true`);
+    await openHistoryTools(evaluate, waitFor);
+    await evaluate("document.querySelector('#rust-discovery').open = true");
     await evaluate(`window.fetchBeforeManualList = window.fetch; window.manualListRequests = [];
     window.fetch = function(route, options) {
       window.manualListRequests.push(new URL(typeof route === 'string' ? route : route.url, location.href).pathname);
@@ -1207,7 +1164,7 @@ try {
       "[...document.querySelectorAll('.rust-discovery-card')].find(card => card.textContent.includes('External synthetic A'))?.textContent.includes('登録済み')"
     );
     await waitFor(
-      "[...document.querySelectorAll('.session-row')].some(row => row.title.includes('external-synthetic-a'))"
+      "[...document.querySelectorAll('.session-row')].some(row => JSON.parse(row.dataset.sessionKey).includes('external-synthetic-a'))"
     );
     await evaluate(`window.fetchBeforeDiscoveryLoss = window.fetch;
     window.fetch = async function(route, options) {
@@ -1270,7 +1227,7 @@ try {
     document.querySelector('#rust-discovery-search').click()`);
     await waitFor('window.discoveryHeld === true');
     await evaluate(
-      "document.querySelector('#sidebar-close').click(); window.releaseDiscovery(); window.fetch = window.fetchBeforeHeldDiscovery"
+      "document.querySelector('#dismiss-error').click(); document.querySelector('[data-close=history-tools-dialog]').click(); window.releaseDiscovery(); window.fetch = window.fetchBeforeHeldDiscovery"
     );
     await sleep(200);
     assert.equal(await evaluate("document.querySelector('#rust-discovery-results').children.length"), 0);
@@ -1303,11 +1260,91 @@ try {
       "document.querySelector('#model-select').value === 'demo-gpt' && !document.querySelector('#model-select').disabled"
     );
     assert.match(await evaluate("document.querySelector('#context-note').textContent"), /容量はCLIからの通知待ち/);
-    await evaluate(`document.querySelector('#effort-select').value = 'low';
-    document.querySelector('#effort-select').dispatchEvent(new Event('change', {bubbles:true}))`);
+    const historyOpen = await evaluate("!document.querySelector('#sidebar').hidden");
+    await evaluate(
+      "document.querySelector('#config-toggle').focus(); document.querySelector('#config-toggle').click()"
+    );
+    const effortSelector = '#config-categories [data-select-id="effort-select"]';
+    await waitFor(
+      `document.querySelector('${effortSelector}') && document.querySelector('#config-panel').contains(document.activeElement)`
+    );
+    const modelCategory = '#config-categories [data-select-id="model-select"]';
+    const categoryPointer = (selector, event, pointerType = 'mouse') =>
+      evaluate(
+        `document.querySelector('${selector}').dispatchEvent(new PointerEvent('${event}', { pointerType: '${pointerType}' }))`
+      );
+    const optionsHidden = "document.querySelector('#config-options').hidden";
+    await categoryPointer(effortSelector, 'pointerenter', 'touch');
+    await sleep(350);
+    assert.equal(await evaluate(optionsHidden), true);
+    await categoryPointer(effortSelector, 'pointerleave', 'touch');
+    await categoryPointer(modelCategory, 'pointerenter');
+    if (await evaluate("document.querySelector('#config-panel').classList.contains('compact')")) {
+      await sleep(350);
+      assert.equal(await evaluate(optionsHidden), true);
+      await categoryPointer(modelCategory, 'pointerleave');
+    } else {
+      const expanded = (selector) =>
+        `document.querySelector('${selector}').getAttribute('aria-expanded') === 'true' && !${optionsHidden}`;
+      await waitFor(expanded(modelCategory));
+      assert.equal(
+        await evaluate("document.querySelector('#config-categories').contains(document.activeElement)"),
+        true
+      );
+      await categoryPointer(modelCategory, 'pointerleave');
+      // Crossing a second row briefly on the way to the submenu must not replace it.
+      await evaluate(`for (const type of ['pointerenter', 'pointerleave'])
+        document.querySelector('${effortSelector}').dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' }))`);
+      await sleep(350);
+      assert.equal(await evaluate(expanded(modelCategory)), true);
+      await categoryPointer(effortSelector, 'pointerenter');
+      await waitFor(expanded(effortSelector));
+      await evaluate(`document.querySelector('${effortSelector}').click()`);
+      await waitFor("document.querySelector('#config-choices').contains(document.activeElement)");
+      await categoryPointer(effortSelector, 'pointerleave');
+      await pressKey('Escape', 'Escape', 27);
+      await waitFor(optionsHidden);
+      assert.equal(await evaluate("document.querySelector('#model-select').value"), 'demo-gpt');
+    }
+    await evaluate(`document.querySelector('${effortSelector}').focus()`);
+    const opensRight = await evaluate("document.querySelector('#config-panel').matches('.compact, .opens-right')");
+    if (opensRight) await pressKey('ArrowRight', 'ArrowRight', 39);
+    else await pressKey('ArrowLeft', 'ArrowLeft', 37);
+    await waitFor(
+      `document.querySelector('${effortSelector}').getAttribute('aria-expanded') === 'true' && !document.querySelector('#config-options').hidden`
+    );
+    if (opensRight) await pressKey('ArrowLeft', 'ArrowLeft', 37);
+    else await pressKey('ArrowRight', 'ArrowRight', 39);
+    await waitFor(
+      `document.querySelector('#config-options').hidden && document.activeElement === document.querySelector('${effortSelector}')`
+    );
+    await evaluate(`document.querySelector('${effortSelector}').click()`);
+    const lowChoice = '#config-choices button[data-value="low"]';
+    await waitFor(`document.querySelector('${lowChoice}')?.getAttribute('aria-pressed') === 'false'`);
+    await evaluate(`document.querySelector('${lowChoice}').click()`);
     await waitFor(
       "document.querySelector('#effort-select').value === 'low' && !document.querySelector('#effort-select').disabled"
     );
+    await waitFor(
+      "!document.querySelector('#config-panel').hidden && document.querySelector('#config-options').hidden"
+    );
+    assert.equal(
+      await evaluate(`['model-select', 'effort-select', 'context-select'].every(id =>
+        document.querySelector('#config-toggle').textContent.includes(document.getElementById(id).selectedOptions[0].textContent))`),
+      true
+    );
+    await evaluate(`document.querySelector('${effortSelector}').click()`);
+    await waitFor(`document.querySelector('${lowChoice}')?.getAttribute('aria-pressed') === 'true'`);
+    assert.equal(await evaluate("document.querySelectorAll('#config-choices [aria-pressed=true]').length"), 1);
+    assert.equal(await evaluate(`!!document.querySelector('${lowChoice} svg')`), true);
+    assert.equal(await evaluate("document.querySelectorAll('#config-choices button svg').length"), 1);
+    await pressKey('Escape', 'Escape', 27);
+    await waitFor(`document.activeElement === document.querySelector('${effortSelector}')`);
+    await pressKey('Escape', 'Escape', 27);
+    await waitFor(
+      "document.querySelector('#config-panel').hidden && document.activeElement === document.querySelector('#config-toggle')"
+    );
+    if (historyOpen) await evaluate("document.querySelector('#sidebar-toggle').click()");
     const configCalls = await evaluate(
       "window.syntheticRequests.filter(request => request.path === '/api/config').map(request => JSON.parse(request.body))"
     );
@@ -1340,7 +1377,7 @@ try {
     await evaluate(`document.querySelector('#prompt').value = '/unknown';
     document.querySelector('#prompt').dispatchEvent(new Event('input', {bubbles:true})); document.querySelector('#send').click()`);
     await waitFor(
-      "document.querySelector('#error-message').textContent.includes('このコマンドはプレビューでは利用できません')"
+      "document.querySelector('#error-message').textContent.includes('この画面ではこのコマンドを利用できません')"
     );
     assert.equal(await evaluate("document.querySelector('#prompt').value"), '/unknown');
     assert.equal(await evaluate("sessionStorage.getItem('acp-local-ide-existing-pending-submission')"), null);
@@ -1433,7 +1470,12 @@ try {
       await waitFor(
         "document.querySelector('#model-select').value === '$fusion-pending' && !document.querySelector('#model-select').disabled && document.querySelector('#effort-select').dataset.configId === '$fusion-tier-restart' && !document.querySelector('#effort-select').disabled"
       );
-      assert.match(await evaluate("document.querySelector('#model-select').title"), /ACP確認値: auto.*適用未確認/);
+      assert.equal(await evaluate("document.querySelector('#model-select').title"), '');
+      assert.equal(
+        await evaluate("document.querySelector('#model-select').getAttribute('aria-describedby')"),
+        'model-note'
+      );
+      assert.match(await evaluate("document.querySelector('#model-note').textContent"), /ACP確認値: auto.*適用未確認/);
       await evaluate(`document.querySelector('#effort-select').value = 'high';
       document.querySelector('#effort-select').dispatchEvent(new Event('change', {bubbles:true}))`);
       await waitFor(
@@ -1469,6 +1511,7 @@ try {
     }
     if (!process.env.ACP_TEST_FUSION_ONLY) {
       await evaluate("document.querySelector('#diff-toggle').click()");
+      await verifyRailSelection('diff-toggle');
       await waitFor(
         "document.querySelector('#diff-output').textContent.includes('+working synthetic content') && document.querySelector('#untracked-list').textContent.includes('untracked.txt')"
       );
@@ -1769,724 +1812,17 @@ try {
         "document.querySelector('#prompt').value = ''; document.querySelector('#prompt').dispatchEvent(new Event('input', {bubbles:true}))"
       );
       await fs.writeFile(path.join(setup.workspace, 'reference-synthetic.txt'), 'saved reference content\n');
-      await evaluate("document.querySelector('#rust-files-toggle').click()");
-      await waitFor(
-        "[...document.querySelectorAll('#rust-files-list button')].some(b => b.textContent === '▸ synthetic-files')"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-files-boundary')"), null);
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === '▸ synthetic-files').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-files-path').textContent === 'synthetic-files' && document.querySelector('#rust-files-list [data-more]')"
-      );
-      await evaluate("document.querySelector('#rust-files-list [data-more]').click()");
-      await waitFor(
-        "[...document.querySelectorAll('#rust-files-list button')].some(b => b.textContent === 'file-104.txt')"
-      );
-      assert.equal(
-        await evaluate(
-          "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent.includes('link.txt')).disabled"
-        ),
-        true
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-000.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === 'synthetic 0\\n'"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = 'edited synthetic text\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-000.txt'), 'utf8'),
-        'synthetic 0\n'
-      );
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('ファイルを保存しました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-000.txt'), 'utf8'),
-        'edited synthetic text\n'
-      );
-      await evaluate(`(() => {
-    const original = window.fetch;
-    window.fetch = async function(input, options) {
-      if (new URL(typeof input === 'string' ? input : input.url, location.href).pathname === '/api/files/read' &&
-          JSON.parse(options.body).path === 'synthetic-files/file-001.txt') {
-        window.fetch = original;
-        const response = await original.apply(this, arguments);
-        await new Promise(resolve => { window.releaseFileRead = resolve; });
-        return response;
-      }
-      return original.apply(this, arguments);
-    };
-    [...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-001.txt').click();
-  })()`);
-      await waitFor("typeof window.releaseFileRead === 'function'");
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-104.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === 'synthetic 104\\n'"
-      );
-      await evaluate('window.releaseFileRead()');
-      await sleep(200);
-      assert.equal(await evaluate("document.querySelector('#rust-file-text').value"), 'synthetic 104\n');
-      await evaluate(`document.querySelector('#rust-file-text').value = 'conflicting draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await fs.writeFile(path.join(setup.workspace, 'synthetic-files', 'file-104.txt'), 'external change\n');
-      await evaluate("window.confirm = () => true; document.querySelector('#rust-file-save').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('保存結果は未確認')"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-104.txt'), 'utf8'),
-        'external change\n'
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-recover').textContent.includes('確認して')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-disk').textContent === 'external change\\n'"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-save').disabled"), true);
-      await evaluate("document.querySelector('#rust-file-rebase').click()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('準備ができました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-104.txt'), 'utf8'),
-        'external change\n'
-      );
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('ファイルを保存しました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-104.txt'), 'utf8'),
-        'conflicting draft\n'
-      );
-      await evaluate("document.querySelector('#rust-file-delete').click()");
-      await waitFor("document.querySelector('#rust-file-title').textContent.includes('下書きを削除しました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-104.txt'), 'utf8'),
-        'conflicting draft\n'
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-002.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === '\\uFEFFfirst\\nsecond\\n'"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = '\\uFEFFchanged\\nsecond\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('ファイルを保存しました')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-002.txt'), 'utf8'),
-        '\uFEFFchanged\r\nsecond\r\n'
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-003.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('混在した改行') && !document.querySelector('#rust-file-content').hidden"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-editor').hidden"), true);
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-003.txt'), 'utf8'),
-        'first\r\nsecond\n'
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-004.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === 'synthetic 4\\n'"
-      );
-      await evaluate(`window.originalFileFetch = window.fetch;
-    window.fetch = async function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/write' && JSON.parse(options.body).path === 'synthetic-files/file-004.txt') {
-        window.fetch = window.originalFileFetch;
-        await window.originalFileFetch.apply(this, arguments);
-        throw new Error('synthetic lost draft response');
-      }
-      return window.originalFileFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-text').value = 'lost response draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('保存結果が未確認')"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-004.txt'), 'utf8'),
-        'synthetic 4\n'
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-disk').textContent.includes('lost response draft')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('復元しました')"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-text').value"), 'lost response draft\n');
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-005.txt').click()"
-      );
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === 'synthetic 5\\n'"
-      );
-      await evaluate(`window.originalFileSetItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith('acp-local-ide-existing-file:')) throw new Error('synthetic file storage failure');
-      return window.originalFileSetItem.call(this, key, value);
-    };
-    document.querySelector('#rust-file-text').value = 'storage failure draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('一時保存に失敗')"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-text').value"), 'storage failure draft\n');
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-005.txt'), 'utf8'),
-        'synthetic 5\n'
-      );
-      await evaluate(`Storage.prototype.setItem = window.originalFileSetItem;
-    [...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-006.txt').click()`);
-      await waitFor("document.querySelector('#rust-file-text').value === 'synthetic 6\\n'");
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-005.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-text').value === 'storage failure draft\\n' && document.querySelector('#rust-file-text').readOnly"
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-recover').textContent.includes('確認して')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('復元しました')"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-005.txt'), 'utf8'),
-        'synthetic 5\n'
-      );
-      await evaluate(`(async () => {
-    const token = window.fixtureToken;
-    const headers = {'X-Copilot-Local-Token':token, 'Content-Type':'application/json'};
-    const state = await (await fetch('/api/state', {headers})).json();
-    const workspace = state.workspaces.find(row => row.path === state.active.cwd);
-    window.fileTestBody = path => ({target:{sessionId:state.active.sessionId, epoch:state.active.epoch}, workspaceId:workspace.id, path:'synthetic-files/' + path});
-    window.fileTestApi = async (route, body) => {
-      const response = await fetch(route, {method:'POST', headers, body:JSON.stringify(body)});
-      if (!response.ok) throw new Error('test API ' + response.status + ': ' + await response.text());
-      return response.json();
-    };
-    window.fileTestKey = path => 'acp-local-ide-existing-file:' + JSON.stringify([state.active.agentProfileId, state.active.rowId, state.active.sessionId, workspace.id, 'synthetic-files/' + path]);
-  })()`);
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-006.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-text').value === 'synthetic 6\\n' && !document.querySelector('#rust-file-text').readOnly"
-      );
-      await evaluate(`(async () => {
-    const body = window.fileTestBody('file-006.txt');
-    const file = await window.fileTestApi('/api/files/read', body);
-    await window.fileTestApi('/api/drafts/write', {...body, text:'other tab draft\\n', baseVersion:file.version, expectedRevision:null});
-    document.querySelector('#rust-file-text').value = 'this tab draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}));
-  })()`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('競合')"
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-disk').textContent.includes('other tab draft')");
-      assert.equal(await evaluate("document.querySelector('#rust-file-text').value"), 'this tab draft\n');
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('復元しました')"
-      );
-      assert.equal(
-        (await evaluate("window.fileTestApi('/api/drafts/read', window.fileTestBody('file-006.txt'))")).draft.text,
-        'this tab draft\n'
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-006.txt'), 'utf8'),
-        'synthetic 6\n'
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-007.txt').click()"
-      );
-      await waitFor("document.querySelector('#rust-file-text').value === 'synthetic 7\\n'");
-      await evaluate(`window.originalFileFetch = window.fetch;
-    window.fetch = async function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/write' && JSON.parse(options.body).path === 'synthetic-files/file-007.txt') {
-        window.fetch = window.originalFileFetch;
-        const response = await window.originalFileFetch.apply(this, arguments);
-        await new Promise(resolve => { window.releaseFileDraft = resolve; });
-        return response;
-      }
-      return window.originalFileFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-text').value = 'delayed draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("typeof window.releaseFileDraft === 'function'");
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-008.txt').click()"
-      );
-      await waitFor("document.querySelector('#rust-file-text').value === 'synthetic 8\\n'");
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-007.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-title').textContent.includes('読み込み中')"
-      );
-      await evaluate('window.releaseFileDraft()');
-      await waitFor(
-        "!document.querySelector('#rust-file-editor').hidden && document.querySelector('#rust-file-text').value === 'delayed draft\\n'"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-007.txt'), 'utf8'),
-        'synthetic 7\n'
-      );
-      await evaluate(`sessionStorage.setItem(window.fileTestKey('file-009.txt'), '{');
-    [...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-009.txt').click()`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-recover').textContent.includes('破棄')"
-      );
-      await evaluate("window.confirm = () => false; document.querySelector('#rust-file-recover').click()");
-      assert.equal(await evaluate("sessionStorage.getItem(window.fileTestKey('file-009.txt'))"), '{');
-      await evaluate("window.confirm = () => true; document.querySelector('#rust-file-recover').click()");
-      await waitFor("!document.querySelector('#rust-file-text').readOnly");
-      assert.equal(await evaluate("sessionStorage.getItem(window.fileTestKey('file-009.txt'))"), null);
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-010.txt').click()"
-      );
-      await waitFor("document.querySelector('#rust-file-text').value === 'synthetic 10\\n'");
-      await evaluate(`document.querySelector('#rust-file-text').value = 'saved before disappearance\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await evaluate(`sessionStorage.setItem(window.fileTestKey('file-010.txt'), JSON.stringify({
-    text:'unsaved tab copy\\n', baseVersion:null, revision:null
-  }))`);
-      await fs.unlink(path.join(setup.workspace, 'synthetic-files', 'file-010.txt'));
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-010.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('読み取れません') && document.querySelector('#rust-file-content').textContent.includes('saved before disappearance') && document.querySelector('#rust-file-content').textContent.includes('unsaved tab copy')"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-editor').hidden"), true);
-      assert.notEqual(await evaluate("sessionStorage.getItem(window.fileTestKey('file-010.txt'))"), null);
-      await evaluate("document.querySelector('#rust-files-refresh').click()");
-      await waitFor(
-        "[...document.querySelectorAll('#rust-files-list button')].some(b => b.textContent === 'file-009.txt') && ![...document.querySelectorAll('#rust-files-list button')].some(b => b.textContent === 'file-010.txt')"
-      );
-      await evaluate(`(async () => {
-    for (let i = 0; i < 101; i++) {
-      const body = window.fileTestBody('listing-' + String(i).padStart(3, '0'));
-      await window.fileTestApi('/api/drafts/write', {...body, text:'listing test', baseVersion:null, expectedRevision:null});
-    }
-    window.originalDraftListFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/list') {
-        window.fetch = window.originalDraftListFetch;
-        const response = await window.originalDraftListFetch.apply(this, arguments);
-        await new Promise(resolve => { window.releaseDraftList = resolve; });
-        return response;
-      }
-      return window.originalDraftListFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-drafts-refresh').click();
-  })()`);
-      await waitFor("typeof window.releaseDraftList === 'function'");
-      await evaluate("document.querySelector('#rust-drafts-refresh').click()");
-      await waitFor(
-        "document.querySelectorAll('#rust-drafts-list button').length === 100 && !document.querySelector('#rust-drafts-more').hidden"
-      );
-      await evaluate('window.releaseDraftList()');
-      await sleep(100);
-      assert.equal(await evaluate("document.querySelectorAll('#rust-drafts-list button').length"), 100);
-      await evaluate("document.querySelector('#rust-drafts-more').click()");
-      await waitFor(
-        "document.querySelector('#rust-drafts-more').hidden && [...document.querySelectorAll('#rust-drafts-list button')].some(b => b.textContent === 'synthetic-files/listing-100')"
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-drafts-list button')].find(b => b.textContent === 'synthetic-files/file-010.txt').click()"
-      );
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('読み取れません') && document.querySelector('#rust-file-content').textContent.includes('saved before disappearance')"
-      );
-      await evaluate(`window.originalInvalidDraftListFetch = window.fetch;
-    window.fetch = function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/list') {
-        window.fetch = window.originalInvalidDraftListFetch;
-        return Promise.resolve(new Response(JSON.stringify({entries:[{path:'../outside', revision:1}], nextAfter:null}),
-          {status:200, headers:{'Content-Type':'application/json'}}));
-      }
-      return window.originalInvalidDraftListFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-drafts-refresh').click()`);
-      await waitFor("document.querySelector('#rust-drafts-status').textContent.includes('確認できません')");
-      assert.equal(await evaluate("document.querySelectorAll('#rust-drafts-list button').length"), 0);
-      await evaluate(`window.originalClosingDraftListFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/list') {
-        window.fetch = window.originalClosingDraftListFetch;
-        const response = await window.originalClosingDraftListFetch.apply(this, arguments);
-        await new Promise(resolve => { window.releaseClosingDraftList = resolve; });
-        return response;
-      }
-      return window.originalClosingDraftListFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-drafts-refresh').click()`);
-      await waitFor("typeof window.releaseClosingDraftList === 'function'");
-      await evaluate("document.querySelector('#rust-files-toggle').click(); window.releaseClosingDraftList()");
-      await sleep(100);
-      await evaluate("document.querySelector('#rust-files-toggle').click()");
-      await waitFor(
-        "[...document.querySelectorAll('#rust-files-list button')].some(b => b.textContent === 'file-009.txt')"
-      );
-      assert.equal(await evaluate("document.querySelectorAll('#rust-drafts-list button').length"), 0);
-      await evaluate(`(async () => {
-    for (let i = 0; i < 101; i++) {
-      await window.fileTestApi('/api/drafts/delete', {...window.fileTestBody('listing-' + String(i).padStart(3, '0')), revision:1});
-    }
-  })()`);
-      await evaluate(`document.querySelector('#rust-file-lookup-path').value = '../outside';
-    document.querySelector('.rust-file-lookup').requestSubmit()`);
-      await waitFor("document.querySelector('#error-message').textContent.includes('作業場所からの相対パス')");
-      await evaluate("document.querySelector('#dismiss-error').click()");
-      await evaluate(`document.querySelector('#rust-file-lookup-path').value = 'synthetic-files/file-010.txt';
-    document.querySelector('.rust-file-lookup').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('読み取れません') && document.querySelector('#rust-file-content').textContent.includes('saved before disappearance') && document.querySelector('#rust-file-content').textContent.includes('unsaved tab copy')"
-      );
-      await evaluate(`document.querySelector('#rust-file-search-query').value = 'file-';
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 50 && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      await evaluate(`window.originalInvalidSearchFetch = window.fetch;
-    window.fetch = function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/search') {
-        window.fetch = window.originalInvalidSearchFetch;
-        return Promise.resolve(new Response(JSON.stringify({
-          results:[{path:'../outside', line:null, snippet:null}], nextAfter:null,
-          examinedFiles:1, skippedFiles:0, incomplete:false
-        }), {status:200, headers:{'Content-Type':'application/json'}}));
-      }
-      return window.originalInvalidSearchFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-search-more').click()`);
-      await waitFor(
-        "document.querySelector('#error-dialog').open && document.querySelector('#error-message').textContent.includes('ファイル検索の順序または内容を確認できません') && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      assert.equal(await evaluate("document.querySelectorAll('#rust-file-search-results button').length"), 50);
-      await evaluate(
-        "document.querySelector('#dismiss-error').click(); document.querySelector('#rust-file-search-more').click()"
-      );
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 100 && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      await evaluate("document.querySelector('#rust-file-search-more').click()");
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 104 && document.querySelector('#rust-file-search-more').hidden"
-      );
-      await evaluate(
-        "[...document.querySelectorAll('#rust-file-search-results button')].find(b => b.textContent === 'synthetic-files/file-099.txt').click()"
-      );
-      await waitFor("document.querySelector('#rust-file-text').value === 'synthetic 99\\n'");
-      await evaluate(`document.querySelector('#rust-file-search-mode').value = 'content';
-    document.querySelector('#rust-file-search-mode').dispatchEvent(new Event('change', {bubbles:true}));
-    document.querySelector('#rust-file-search-query').value = 'synthetic 99';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-search-results').textContent.includes('synthetic-files/file-099.txt:1') && document.querySelector('#rust-file-search-results').textContent.includes('synthetic 99')"
-      );
-      await evaluate(`document.querySelector('#rust-file-search-query').value = 'shared-needle';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 50 && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      await evaluate(`window.beforeDuplicateContentSearch = window.fetch;
-    window.fetch = function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/search') {
-        window.fetch = window.beforeDuplicateContentSearch;
-        return Promise.resolve(new Response(JSON.stringify({results:[{path:'multi-hit.txt',line:50,snippet:'duplicate',fileVersion:'a'.repeat(64)}],
-          nextAfter:null,examinedFiles:1,skippedFiles:0,incomplete:false}),
-          {status:200,headers:{'Content-Type':'application/json'}}));
-      }
-      return window.beforeDuplicateContentSearch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-search-more').click()`);
-      await waitFor(
-        "document.querySelector('#error-dialog').open && document.querySelector('#error-message').textContent.includes('ファイル検索の順序または内容を確認できません') && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      assert.equal(await evaluate("document.querySelectorAll('#rust-file-search-results button').length"), 50);
-      await evaluate(
-        "document.querySelector('#dismiss-error').click(); document.querySelector('#rust-file-search-more').click()"
-      );
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 52 && document.querySelector('#rust-file-search-more').hidden"
-      );
-      assert.match(
-        await evaluate("document.querySelector('#rust-file-search-results button:last-child').textContent"),
-        /multi-hit\.txt:52/
-      );
-      await evaluate("document.querySelector('#rust-file-search-results button:last-child').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-text').selectionStart === document.querySelector('#rust-file-text').value.indexOf('shared-needle 52') && document.querySelector('#rust-file-status').textContent.includes('52 行目')"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = 'local draft\\n' + document.querySelector('#rust-file-text').value;
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await evaluate("document.querySelector('#rust-file-search-results button:last-child').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-status').textContent.includes('下書きの確認が必要なため行へ移動していません')"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = document.querySelector('#rust-file-text').value.replace('local draft\\n', '');
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await evaluate(`window.originalNavigationFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const response = await window.originalNavigationFetch.apply(this, arguments);
-      if (new URL(typeof input === 'string' ? input : input.url, location.href).pathname === '/api/files/read') {
-        window.fetch = window.originalNavigationFetch;
-        await new Promise(resolve => { window.releaseNavigationRead = resolve; });
-      }
-      return response;
-    };
-    window.releaseNavigationRead = undefined;
-    const button = document.querySelector('#rust-file-search-results button:last-child'); button.focus(); button.click()`);
-      await waitFor("typeof window.releaseNavigationRead === 'function'");
-      await evaluate("document.querySelector('#rust-file-search-query').focus(); window.releaseNavigationRead()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('52 行目')");
-      const fileSearchFocus = await evaluate(`({
-        active: document.activeElement.id,
-        error: document.querySelector('#error-dialog').open ? document.querySelector('#error-message').textContent : ''
-      })`);
-      assert.equal(fileSearchFocus.active, 'rust-file-search-query', fileSearchFocus.error);
-      await evaluate("document.querySelector('#rust-file-search').requestSubmit()");
-      await waitFor(
-        "document.querySelectorAll('#rust-file-search-results button').length === 50 && !document.querySelector('#rust-file-search-more').hidden"
-      );
-      await fs.writeFile(multilineSearchPath, `changed\n${multilineSearchText}`);
-      await evaluate("document.querySelector('#rust-file-search-results button').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-status').textContent.includes('検索後にファイルが変わったため')"
-      );
-      await evaluate("document.querySelector('#rust-file-search-more').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-search-status').textContent.includes('検索対象のファイルが変わりました')"
-      );
-      assert.equal(await evaluate("document.querySelectorAll('#rust-file-search-results button').length"), 50);
-      assert.equal(await evaluate("document.querySelector('#rust-file-search-more').hidden"), true);
-      await fs.writeFile(multilineSearchPath, multilineSearchText);
-      await evaluate(`document.querySelector('#rust-file-search-mode').value = 'name';
-    document.querySelector('#rust-file-search-mode').dispatchEvent(new Event('change', {bubbles:true}));
-    document.querySelector('#rust-file-search-query').value = 'bidi-';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor("document.querySelectorAll('#rust-file-search-results button').length === 1");
-      const existingDirectionalLabel = await evaluate(
-        "document.querySelector('#rust-file-search-results button').textContent"
-      );
-      assert.ok(existingDirectionalLabel.includes('\\u202e') && !existingDirectionalLabel.includes('\u202e'));
-      await evaluate("document.querySelector('#rust-file-search-results button').click()");
-      await waitFor("document.querySelector('#rust-file-text').value === 'directional synthetic content\\n'");
-      await evaluate(`document.querySelector('#rust-file-search-mode').value = 'content';
-    document.querySelector('#rust-file-search-mode').dispatchEvent(new Event('change', {bubbles:true}))`);
-      await evaluate(`window.originalFileSearchFetch = window.fetch;
-    window.fetch = async function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/search') {
-        window.fetch = window.originalFileSearchFetch;
-        const response = await window.originalFileSearchFetch.apply(this, arguments);
-        await new Promise(resolve => { window.releaseFileSearch = resolve; });
-        return response;
-      }
-      return window.originalFileSearchFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-search-query').value = 'synthetic 98';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor("typeof window.releaseFileSearch === 'function'");
-      await evaluate(`document.querySelector('#rust-file-search-query').value = 'synthetic 97';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-search-results').textContent.includes('synthetic-files/file-097.txt:1')"
-      );
-      await evaluate('window.releaseFileSearch()');
-      await sleep(200);
-      assert.equal(
-        await evaluate("document.querySelector('#rust-file-search-results').textContent.includes('file-098.txt')"),
-        false
-      );
-      await evaluate(`window.originalCancelSearchFetch = window.fetch;
-    window.fetch = async function (input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/search/cancel') window.fileSearchCancelSent = true;
-      if (url.pathname === '/api/files/search') {
-        const response = await window.originalCancelSearchFetch.apply(this, arguments);
-        await new Promise(resolve => { window.releaseCancelledFileSearch = resolve; });
-        return response;
-      }
-      return window.originalCancelSearchFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-search-query').value = 'synthetic 96';
-    document.querySelector('#rust-file-search-query').dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#rust-file-search').requestSubmit()`);
-      await waitFor("typeof window.releaseCancelledFileSearch === 'function'");
-      await evaluate("document.querySelector('#rust-file-search-cancel').click()");
-      await waitFor(
-        "window.fileSearchCancelSent === true && document.querySelector('#rust-file-search-status').textContent.includes('中止を要求')"
-      );
-      await evaluate('window.releaseCancelledFileSearch(); window.fetch = window.originalCancelSearchFetch');
-      await sleep(200);
-      assert.equal(await evaluate("document.querySelectorAll('#rust-file-search-results button').length"), 0);
-      await evaluate(`document.querySelector('#rust-file-create-name').value = 'file-010.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('既存ファイルを基準にした下書き')"
-      );
-      assert.notEqual(await evaluate("sessionStorage.getItem(window.fileTestKey('file-010.txt'))"), null);
-      await evaluate(`window.originalNewStateFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/state') {
-        window.fetch = window.originalNewStateFetch;
-        await new Promise(resolve => { window.releaseNewState = resolve; });
-      }
-      return window.originalNewStateFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-create-name').value = 'delayed-new.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor("typeof window.releaseNewState === 'function'");
-      await evaluate(
-        "[...document.querySelectorAll('#rust-files-list button')].find(b => b.textContent === 'file-009.txt').click()"
-      );
-      await waitFor("document.querySelector('#rust-file-title').textContent === 'synthetic-files/file-009.txt'");
-      await evaluate('window.releaseNewState()');
-      await sleep(200);
-      assert.equal(
-        await evaluate("document.querySelector('#rust-file-title').textContent"),
-        'synthetic-files/file-009.txt'
-      );
-      await assert.rejects(fs.stat(path.join(setup.workspace, 'synthetic-files', 'delayed-new.txt')), {
-        code: 'ENOENT'
-      });
-      await evaluate(`window.originalNewDraftFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/drafts/write') {
-        window.fetch = window.originalNewDraftFetch;
-        await window.originalNewDraftFetch.apply(this, arguments);
-        throw new Error('synthetic lost draft response');
-      }
-      return window.originalNewDraftFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-create-name').value = 'recover-new.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('保存結果が未確認')"
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-recover').textContent.includes('確認して')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('新規ファイルの下書きに復元')"
-      );
-      await assert.rejects(fs.stat(path.join(setup.workspace, 'synthetic-files', 'recover-new.txt')), {
-        code: 'ENOENT'
-      });
-      await evaluate(`document.querySelector('#rust-file-create-name').value = 'empty-new.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('empty-new.txt — 新規ファイル') && document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました') && !document.querySelector('#rust-file-save').disabled"
-      );
-      await assert.rejects(fs.stat(path.join(setup.workspace, 'synthetic-files', 'empty-new.txt')), { code: 'ENOENT' });
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('ファイルを保存しました')");
-      assert.equal(await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'empty-new.txt'), 'utf8'), '');
-      await evaluate(`document.querySelector('#rust-file-create-name').value = 'file-000.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor("document.querySelector('#rust-file-title').textContent.includes('既に存在します')");
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'file-000.txt'), 'utf8'),
-        'edited synthetic text\n'
-      );
-      await evaluate(`document.querySelector('#rust-file-create-name').value = 'race-new.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('race-new.txt — 新規ファイル') && document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = 'new draft\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await fs.writeFile(path.join(setup.workspace, 'synthetic-files', 'race-new.txt'), 'external winner\n');
-      await evaluate("document.querySelector('#rust-file-save').click()");
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('保存結果は未確認')"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'race-new.txt'), 'utf8'),
-        'external winner\n'
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-recover').textContent.includes('確認して')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-disk').textContent === 'external winner\\n'"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-save').disabled"), true);
-      await evaluate(`document.querySelector('#rust-file-create-name').value = 'unknown-new.txt';
-    document.querySelector('#rust-file-create').requestSubmit()`);
-      await waitFor(
-        "document.querySelector('#rust-file-title').textContent.includes('unknown-new.txt — 新規ファイル') && document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')"
-      );
-      await evaluate(`document.querySelector('#rust-file-text').value = 'unknown save\\n';
-    document.querySelector('#rust-file-text').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('#rust-file-status').textContent.includes('下書きを保存しました')");
-      await evaluate(`window.originalNewSaveFetch = window.fetch;
-    window.fetch = async function(input, options) {
-      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-      if (url.pathname === '/api/files/save') {
-        window.fetch = window.originalNewSaveFetch;
-        await window.originalNewSaveFetch.apply(this, arguments);
-        throw new Error('synthetic lost response');
-      }
-      return window.originalNewSaveFetch.apply(this, arguments);
-    };
-    document.querySelector('#rust-file-save').click()`);
-      await waitFor(
-        "document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-status').textContent.includes('保存結果は未確認')"
-      );
-      assert.equal(
-        await fs.readFile(path.join(setup.workspace, 'synthetic-files', 'unknown-new.txt'), 'utf8'),
-        'unknown save\n'
-      );
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor("document.querySelector('#rust-file-recover').textContent.includes('確認して')");
-      await evaluate("document.querySelector('#rust-file-recover').click()");
-      await waitFor(
-        "!document.querySelector('#rust-file-text').readOnly && document.querySelector('#rust-file-disk').textContent === 'unknown save\\n'"
-      );
-      assert.equal(await evaluate("document.querySelector('#rust-file-save').disabled"), true);
-      await evaluate("document.querySelector('#rust-files-parent').click()");
-      await waitFor(
-        "document.querySelector('#rust-files-path').textContent === '/' && document.querySelector('#rust-file-content').hidden"
-      );
-      await evaluate("document.querySelector('#inspector-close').click()");
       await evaluate("document.querySelector('#goal-toggle').click()");
+      await verifyRailSelection('goal-toggle');
+      await waitFor(`document.querySelector('#goal-project').title === ${JSON.stringify(setup.workspace)}`);
+      assert.equal(
+        await evaluate("document.querySelector('#goal-project').textContent"),
+        path.basename(setup.workspace)
+      );
       await waitFor("!document.querySelector('#goal-save').disabled");
+      assert.equal(await evaluate("document.querySelector('#goal-details').open"), false);
+      await evaluate("document.querySelector('#goal-details > summary').click()");
+      await waitFor("!!document.querySelector('#goal-now').getClientRects().length");
       await evaluate(`(() => {
     const original = window.fetch;
     window.fetch = async function (input, options) {
@@ -2528,6 +1864,7 @@ try {
       );
       await evaluate("document.querySelector('#goal-toggle').click()");
       assert.equal(await evaluate("document.querySelector('#goal-title').value"), 'synthetic goal');
+      assert.equal(await evaluate("document.querySelector('#goal-details').open"), true);
       await evaluate("document.querySelector('#goal-form').requestSubmit()");
       await waitFor(
         "document.querySelector('#goal-id').value !== '' && !document.querySelector('#goal-save').disabled"
@@ -2592,16 +1929,20 @@ try {
         "Storage.prototype.setItem = window.originalGoalSetItem; document.querySelector('#goal-new').click()"
       );
       await evaluate("document.querySelector('#dismiss-error').click(); document.querySelector('#goal-close').click()");
-      await evaluate(`document.querySelector('#search-body').checked = true;
+      await runHistoryCommand(evaluate, waitFor, '会話の本文を検索');
+      await evaluate(`
     document.querySelector('#search').value = 'Received 1 image(s).';
     document.querySelector('#search').dispatchEvent(new Event('input', {bubbles:true}))`);
-      await waitFor("document.querySelector('.session-row .snippet')?.textContent.includes('Received 1 image(s).')");
-      await evaluate(`document.querySelector('#search').value = '';
-    document.querySelector('#search').dispatchEvent(new Event('input', {bubbles:true}))`);
+      await waitFor(`window.syntheticRequests.some(request => request.path === '/api/history/search' &&
+        JSON.parse(request.body).includeBody && JSON.parse(request.body).query === 'Received 1 image(s).') &&
+        !!document.querySelector('#history .session-row .session-name')`);
+      await evaluate("document.querySelector('#sidebar-close').click()");
+      await waitFor("document.querySelector('#search').value === ''");
       await secondEvaluate(`document.querySelector('#prompt').value = 'no-permission existing-ui-live';
     document.querySelector('#prompt-form').requestSubmit()`);
       await waitFor("document.querySelector('#messages')?.textContent.includes('no-permission existing-ui-live')");
       assert.equal(await evaluate("!!document.querySelector('#token-input, #unlock')"), false);
+      await openHistoryTools(evaluate, waitFor);
       await evaluate(`document.querySelector('#rust-privacy').open = true;
     window.renewStorageFetch = window.fetch;
     window.fetch = async function(route, options) {
@@ -2626,7 +1967,7 @@ try {
         false
       );
       assert.equal(await evaluate("document.querySelector('#rust-storage-status').textContent"), '');
-      await evaluate("document.querySelector('#rust-privacy').open = false");
+      await evaluate("document.querySelector('[data-close=history-tools-dialog]').click()");
       await secondEvaluate(`document.querySelector('#prompt').value = 'no-permission after-existing-renewal';
     document.querySelector('#prompt-form').requestSubmit()`);
       await waitFor(
@@ -2658,6 +1999,14 @@ try {
       await evaluate("document.querySelector('#notification-bell').click()");
       await waitFor(
         "[...document.querySelectorAll('#notification-list .notification-row.unread')].some(row => row.textContent.includes('承認待ち') && !row.disabled)"
+      );
+      assert.equal(
+        await evaluate(`(() => {
+        const row = [...document.querySelectorAll('#notification-list .notification-row.unread')]
+          .find(item => item.textContent.includes('承認待ち') && !item.disabled);
+        return !!row.title && row.querySelector('.notification-copy .sr-only')?.textContent === row.title;
+      })()`),
+        true
       );
       await evaluate(
         "[...document.querySelectorAll('#notification-list .notification-row.unread')].find(row => row.textContent.includes('承認待ち') && !row.disabled).click()"
@@ -2994,6 +2343,9 @@ try {
         ),
         null
       );
+      assert.equal(await evaluate("!!document.querySelector('#rust-request-yolo').getClientRects().length"), true);
+      await evaluate("document.querySelector('#new-options').open = true");
+      await waitFor("!!document.querySelector('#rust-new-model').getClientRects().length");
       const opensBeforeInvalidModel = await evaluate(
         "window.syntheticRequests.filter(request => request.path === '/api/open').length"
       );
@@ -3046,7 +2398,7 @@ try {
       assert.notEqual(newActive.rowId, existingActive.rowId);
       assert.equal(newActive.requestedModel, 'demo-sonnet');
       await waitFor(`[...document.querySelectorAll('.session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)})
-    ?.querySelector('.session-status')?.textContent.includes('完了')`);
+    ?.getAttribute('aria-description')?.includes('完了')`);
       git('checkout', '-q', '-b', 'synthetic-existing-resume');
       await waitFor(
         `!![...document.querySelectorAll('.session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)})`
@@ -3205,7 +2557,7 @@ try {
       }
       return response;
     };
-    document.querySelector('#add-workspace').click();
+    document.querySelector('#rail-workspace').click();
     document.querySelector('#workspace-path').value = ${JSON.stringify(childWorkspace)};
     document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
     window.workspaceAddsBefore = window.syntheticRequests.filter(request => request.path === '/api/workspaces').length;
@@ -3390,8 +2742,9 @@ try {
       assert.equal(archiveLabel.archived, true);
       assert.equal(archiveLabel.revision, firstLabel.revision + 1);
       await evaluate(
-        "document.querySelector('#show-archived').checked = true; document.querySelector('#show-archived').dispatchEvent(new Event('change', {bubbles:true}))"
+        "if (document.querySelector('#error-dialog').open) document.querySelector('#dismiss-error').click()"
       );
+      await runHistoryCommand(evaluate, waitFor, 'アーカイブ済みの会話');
       await waitFor(
         `!![...document.querySelectorAll('.session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)})`
       );
@@ -3423,7 +2776,7 @@ try {
     const response = await fetch('/api/sessions/labels', {method:'POST',
       headers:{'Content-Type':'application/json', 'X-Copilot-Local-Token':token},
       body:JSON.stringify({rowId:row.id, agentProfileId:row.agentProfileId, agentSessionId:row.agentSessionId,
-        revision:row.metadata._acpLocalLabelsRevision, alias:'remote name', archived:true})});
+        revision:row.metadata._acpLocalLabelsRevision, alias:'remote name', archived:false})});
     return response.ok;
   })()`),
         true
@@ -3444,7 +2797,9 @@ try {
   })()`),
         'remote name'
       );
-      await evaluate("document.querySelector('#manage-dialog').close()");
+      await evaluate(
+        "document.querySelector('#dismiss-error').click(); document.querySelector('#manage-dialog').close()"
+      );
       await waitFor(
         `Array.from(document.querySelectorAll('.session-row')).some(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)} && row.textContent.includes('remote name'))`
       );
@@ -3490,10 +2845,10 @@ try {
       );
       await evaluate(`window.confirm = () => false;
     window.exportRequestsBefore = window.syntheticRequests.filter(request => request.path === '/api/history/export').length;
-    document.querySelector('#export-current').click(); document.querySelector('#export-form').requestSubmit()`);
+    document.querySelector('#usage-toggle').click(); document.querySelector('#export-current').click(); document.querySelector('#export-form').requestSubmit()`);
       assert.equal(
         await evaluate(
-          "document.querySelector('#export-dialog').open && document.querySelector('#export-cli').disabled && !document.querySelector('#export-cli').checked"
+          "document.querySelector('#export-dialog').open && !document.querySelector('#export-cli').getClientRects().length && document.querySelector('#export-cli').disabled && !document.querySelector('#export-cli').checked"
         ),
         true
       );
@@ -3613,7 +2968,7 @@ try {
       abort: async () => { window.existingExportAborted = true; }};
   }});`);
       await evaluate(`window.confirm = () => false;
-    document.querySelector('#all-logs').click(); document.querySelector('#export-form').requestSubmit()`);
+    document.querySelector('#rail-export').click(); document.querySelector('#export-form').requestSubmit()`);
       assert.equal(
         await evaluate(
           "document.querySelector('#export-dialog').open && document.querySelector('#export-scope').value === 'all' && !document.querySelector('#export-scope option[value=all]').disabled"
@@ -3648,7 +3003,7 @@ try {
       );
       await evaluate(`window.showSaveFilePicker = () => new Promise(resolve => { window.releaseAllPicker = resolve; });
     window.allRequestsBeforeSwitch = window.syntheticRequests.filter(request => request.path === '/api/history/export-all').length;
-    document.querySelector('#all-logs').click(); document.querySelector('#export-form').requestSubmit()`);
+    document.querySelector('#rail-export').click(); document.querySelector('#export-form').requestSubmit()`);
       await waitFor("typeof window.releaseAllPicker === 'function'");
       await evaluate(`document.querySelector('#export-scope').value = 'current';
     window.releaseAllPicker({createWritable: async () => { throw new Error('stale file must not open'); }})`);
@@ -3728,6 +3083,9 @@ try {
       await waitFor(
         "document.querySelector('#manage-dialog').open && !document.querySelector('#delete-session').disabled"
       );
+      assert.equal(await evaluate("document.querySelector('#manage-details').open"), false);
+      await evaluate("document.querySelector('#manage-details > summary').click()");
+      await waitFor("!!document.querySelector('#delete-session').getClientRects().length");
       await evaluate("window.confirm = () => false; document.querySelector('#delete-session').click()");
       assert.equal(
         await evaluate(
@@ -3784,6 +3142,7 @@ try {
     .dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}))`);
       await waitFor("document.querySelector('#rust-agent-delete-status').textContent.includes('一覧からの削除に成功')");
       assert.equal(await evaluate("document.querySelector('#delete-session').disabled"), true);
+      await evaluate("document.querySelector('#manage-details').open = true");
       await evaluate(`window.localConfirmText = '';
     window.confirm = text => { window.localConfirmText = text; return false; };
     document.querySelector('#rust-local-delete').click()`);
@@ -3940,7 +3299,9 @@ try {
       await waitFor(
         "document.querySelector('#manage-dialog').open && !document.querySelector('#delete-session').disabled"
       );
-      await evaluate("window.confirm = () => true; document.querySelector('#delete-session').click()");
+      await evaluate(
+        "document.querySelector('#manage-details').open = true; window.confirm = () => true; document.querySelector('#delete-session').click()"
+      );
       await waitFor(`(async () => {
     const state = await (await fetch('/api/state', {headers:{'X-Copilot-Local-Token':window.fixtureToken}})).json();
     window.reviewDeletion = state.sessions.find(row => row.id === ${yoloPriorActive.rowId})?.metadata?._acpLocalAgentDeletion;

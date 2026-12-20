@@ -52,7 +52,6 @@ const assets = new Map([
   ['/reconnect.mjs', ['public/reconnect.mjs', 'text/javascript']],
   ['/submission.mjs', ['dev-web/submission.mjs', 'text/javascript']],
   ['/session-selection.mjs', ['public/session-selection.mjs', 'text/javascript']],
-  ['/file-navigation.mjs', ['public/file-navigation.mjs', 'text/javascript']],
   ['/notifications.mjs', ['public/notifications.mjs', 'text/javascript']],
   ['/commands.mjs', ['public/commands.mjs', 'text/javascript']],
   ['/form-composition.mjs', ['public/form-composition.mjs', 'text/javascript']],
@@ -80,14 +79,6 @@ let mediaRequests = 0,
   exportRequests = 0,
   heldMedia = null,
   holdMedia = false;
-let draftWrites = 0,
-  fileReads = 0,
-  holdDraftWrite = false,
-  heldDraftWrite = null;
-let holdFileList = false,
-  heldFileList = null,
-  holdFileRead = false,
-  heldFileRead = null;
 let omitListsOnStream = false;
 let openRequests = [];
 let openReply = { status: 503, body: { error: 'unexpected synthetic open' } };
@@ -349,39 +340,6 @@ const server = https.createServer({ key, cert }, async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Content-Length': Buffer.byteLength(data) });
       return res.end(data);
     }
-    if (url.pathname === '/api/files/list') {
-      const send = () =>
-        reply(200, {
-          entries: [
-            { name: 'example.txt', kind: 'file' },
-            { name: 'other.txt', kind: 'file' }
-          ],
-          nextAfter: null
-        });
-      if (holdFileList) {
-        heldFileList = send;
-        return;
-      }
-      return send();
-    }
-    if (url.pathname === '/api/files/read') {
-      fileReads++;
-      const send = () => reply(200, { text: '元のファイル', version: 'synthetic-version' });
-      if (holdFileRead) {
-        heldFileRead = send;
-        return;
-      }
-      return send();
-    }
-    if (url.pathname === '/api/drafts/read') return reply(200, { draft: null });
-    if (url.pathname === '/api/drafts/write') {
-      draftWrites++;
-      if (holdDraftWrite) {
-        heldDraftWrite = () => reply(200, { revision: 1 });
-        return;
-      }
-      return reply(409, { error: 'synthetic draft write failure' });
-    }
     if (url.pathname === '/api/goals/list') return reply(200, { goals: [] });
     if (url.pathname === '/api/goals/create') {
       heldGoalCreates.push(() => reply(200, { id: 'synthetic' }));
@@ -510,8 +468,11 @@ try {
   assert.equal(loginCount, 0);
   assert.equal(stateCount, 0);
   const setup = { id: 'fixture', password, url: `${origin}/` };
+  await evaluate("document.querySelector('#login-submit').focus()");
   await submitFixtureLogin(evaluate, { ...setup, password: 'invalid fixture password' });
   await waitFor("document.querySelector('#login-error').textContent.includes('IDまたはパスワード')");
+  assert.equal(await evaluate("document.querySelector('#login-password').value"), '');
+  assert.equal(await evaluate('document.activeElement.id'), 'login-password');
   assert.equal(stateCount, 0);
   await submitFixtureLogin(evaluate, setup);
   await waitFor("document.querySelector('#connection')?.textContent === '接続中'");
@@ -1216,16 +1177,6 @@ try {
   snapshot.sessions = [{ ...snapshot.sessions[0], id: 1, metadata: { alias: '確認後の会話' } }];
   for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
   await waitFor("document.querySelector('#session-title').textContent === '確認後の会話'");
-  await evaluate("document.querySelector('#refresh-files').click()");
-  await waitFor("document.querySelector('#files')?.textContent.includes('example.txt')");
-  await evaluate("document.querySelector('#files button').click()");
-  await waitFor(
-    "!document.querySelector('#editor').hidden && document.querySelector('#editor-text').value === '元のファイル'"
-  );
-  await evaluate(`document.querySelector('#editor-text').value = '未保存の編集';
-    document.querySelector('#editor-text').dispatchEvent(new Event('input', {bubbles: true}));`);
-  const backupKey = `acp-preview-v2:${JSON.stringify(['file', snapshot.active.agentProfileId, snapshot.active.sessionId, 1, 'example.txt'])}`;
-  assert.equal(JSON.parse(await evaluate(`sessionStorage.getItem(${JSON.stringify(backupKey)})`)).text, '未保存の編集');
   const oldProfile = snapshot.active.agentProfileId,
     oldEpoch = snapshot.active.epoch;
   snapshot.active = { ...snapshot.active, agentProfileId: 'reconnected-profile', epoch: 'reconnected-epoch' };
@@ -1243,16 +1194,6 @@ try {
   await waitFor(
     "document.querySelector('#connection')?.textContent === '接続中' && document.querySelector('#session-title').textContent === '切断中に変更された一覧' && document.querySelector('#prompt').value === ''"
   );
-  assert.equal(
-    await evaluate("document.querySelector('#editor').hidden"),
-    true,
-    'reconnect must hide an editor for a different active conversation'
-  );
-  assert.equal(JSON.parse(await evaluate(`sessionStorage.getItem(${JSON.stringify(backupKey)})`)).text, '未保存の編集');
-  const writesAfterSwitch = draftWrites;
-  await sleep(500);
-  assert.equal(draftWrites, writesAfterSwitch, 'reconnect must cancel pending old-editor writes');
-  await waitFor("document.querySelector('#session-title').textContent === '切断中に変更された一覧'");
   snapshot.active = { ...snapshot.active, agentProfileId: oldProfile, epoch: oldEpoch };
   snapshot.sessions[0] = {
     ...snapshot.sessions[0],
@@ -1261,93 +1202,14 @@ try {
   };
   for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
   await waitFor(
-    "document.querySelector('#session-title').textContent === '再接続後の元の会話' && document.querySelector('#prompt').value === '' && !document.querySelector('#refresh-files').disabled"
+    "document.querySelector('#session-title').textContent === '再接続後の元の会話' && document.querySelector('#prompt').value === ''"
   );
-  await evaluate("document.querySelector('#refresh-files').click()");
-  await waitFor("document.querySelector('#files')?.textContent.includes('example.txt')");
-  await evaluate("document.querySelector('#files button').click()");
-  await waitFor("!document.querySelector('#editor').hidden && !document.querySelector('#recover-draft').hidden");
-  assert.equal(await evaluate("document.querySelector('#editor-text').disabled"), true);
-  snapshot.active = { ...snapshot.active, agentProfileId: 'reconnected-profile', epoch: 'reconnected-epoch' };
-  for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
-  await waitFor("document.querySelector('#prompt').value === '' && document.querySelector('#editor').hidden");
-  snapshot.active = { ...snapshot.active, agentProfileId: oldProfile, epoch: oldEpoch };
-  snapshot.sessions[0] = { ...snapshot.sessions[0], agentProfileId: oldProfile, metadata: { alias: '復旧元の会話' } };
-  for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
-  await waitFor("document.querySelector('#session-title').textContent === '復旧元の会話'");
-  await evaluate("document.querySelector('#refresh-files').click()");
-  await waitFor("document.querySelector('#files')?.textContent.includes('example.txt')");
-  await evaluate(`window.syntheticFileResponses = 0; const originalJson = Response.prototype.json;
+  await evaluate(`window.syntheticGoalResponses = 0; const originalJson = Response.prototype.json;
     Response.prototype.json = async function () {
       const value = await originalJson.call(this);
-      if (this.url.endsWith('/api/files/list') || this.url.endsWith('/api/drafts/read') ||
-          this.url.endsWith('/api/drafts/write') || this.url.endsWith('/api/goals/create')) window.syntheticFileResponses++;
+      if (this.url.endsWith('/api/goals/create')) window.syntheticGoalResponses++;
       return value;
     };`);
-  holdFileList = true;
-  holdFileRead = true;
-  await evaluate("document.querySelector('#refresh-files').click(); document.querySelector('#files button').click()");
-  const fileDeadline = Date.now() + 10000;
-  while ((!heldFileList || !heldFileRead) && Date.now() < fileDeadline) await sleep(50);
-  assert.ok(heldFileList && heldFileRead, 'both old-target requests should be in flight');
-  snapshot.active = { ...snapshot.active, rowId: 2 };
-  snapshot.sessions = [
-    {
-      id: 2,
-      agentProfileId: oldProfile,
-      agentSessionId: snapshot.active.sessionId,
-      workspace: '/synthetic',
-      metadata: { alias: '新しい保存行' }
-    }
-  ];
-  for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
-  await waitFor("document.querySelector('#session-title').textContent === '新しい保存行'");
-  heldFileList();
-  heldFileRead();
-  await waitFor('window.syntheticFileResponses === 2');
-  assert.equal(
-    await evaluate("document.querySelector('#editor').hidden"),
-    true,
-    'old-row editor response must be ignored'
-  );
-  assert.equal(
-    await evaluate("document.querySelector('#files').children.length"),
-    0,
-    'old-row file list must be ignored'
-  );
-  holdFileList = false;
-  holdFileRead = false;
-  await evaluate("document.querySelector('#refresh-files').click()");
-  await waitFor("document.querySelector('#files')?.textContent.includes('other.txt')");
-  await evaluate(
-    "[...document.querySelectorAll('#files button')].find(b => b.textContent.includes('other.txt')).click()"
-  );
-  await waitFor(
-    "!document.querySelector('#editor').hidden && document.querySelector('#editor-title').textContent === 'other.txt'"
-  );
-  holdDraftWrite = true;
-  await evaluate(`document.querySelector('#editor-text').value = '別ファイルの未保存内容';
-    document.querySelector('#editor-text').dispatchEvent(new Event('input', {bubbles: true}));
-    document.querySelector('#files button').click(); document.querySelector('#new-session').click();`);
-  const draftDeadline = Date.now() + 10000;
-  while (!heldDraftWrite && Date.now() < draftDeadline) await sleep(50);
-  assert.ok(heldDraftWrite, 'opening a file should wait for the previous draft write');
-  const readsBeforeSwitch = fileReads;
-  snapshot.active = { ...snapshot.active, rowId: 1 };
-  snapshot.sessions = [{ ...snapshot.sessions[0], id: 1, metadata: { alias: '以前の保存行' } }];
-  for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
-  await waitFor("document.querySelector('#session-title').textContent === '以前の保存行'");
-  const responsesBeforeWrite = await evaluate('window.syntheticFileResponses');
-  heldDraftWrite();
-  await waitFor(`window.syntheticFileResponses === ${responsesBeforeWrite + 1}`);
-  await sleep(100);
-  assert.equal(fileReads, readsBeforeSwitch, 'an old file click must not start a read for the new target');
-  assert.equal(
-    openRequests.length,
-    3,
-    'an old session click must not start a session after the draft flush changes targets'
-  );
-  assert.equal(await evaluate("document.querySelector('#editor').hidden"), true);
   await evaluate(`document.querySelector('#goal-title').value = '保存待ちの Goal';
     document.querySelector('#goal-title').dispatchEvent(new Event('input', {bubbles: true}));
     document.querySelector('#goal-form').requestSubmit();`);
@@ -1358,9 +1220,9 @@ try {
   snapshot.phase = 'running';
   for (const stream of streams) stream.write(`event: state\ndata: ${JSON.stringify(snapshot)}\n\n`);
   await waitFor("document.querySelector('#phase').textContent === '実行中'");
-  let responsesBeforeGoal = await evaluate('window.syntheticFileResponses');
+  let responsesBeforeGoal = await evaluate('window.syntheticGoalResponses');
   heldGoalCreates[0]();
-  await waitFor(`window.syntheticFileResponses === ${responsesBeforeGoal + 1}`);
+  await waitFor(`window.syntheticGoalResponses === ${responsesBeforeGoal + 1}`);
   await waitFor("!document.querySelector('#goal-fields').disabled");
   assert.equal(
     await evaluate("document.querySelector('#goal-title').value"),
@@ -1393,9 +1255,9 @@ try {
   const finalGoalDeadline = Date.now() + 10000;
   while (heldGoalCreates.length < 3 && Date.now() < finalGoalDeadline) await sleep(50);
   assert.equal(heldGoalCreates.length, 3);
-  responsesBeforeGoal = await evaluate('window.syntheticFileResponses');
+  responsesBeforeGoal = await evaluate('window.syntheticGoalResponses');
   heldGoalCreates[1]();
-  await waitFor(`window.syntheticFileResponses === ${responsesBeforeGoal + 1}`);
+  await waitFor(`window.syntheticGoalResponses === ${responsesBeforeGoal + 1}`);
   assert.equal(
     await evaluate("document.querySelector('#goal-title').value"),
     '新しい保存操作',
@@ -1411,7 +1273,7 @@ try {
     "document.querySelector('#goal-title').value === '' && !document.querySelector('#goal-fields').disabled"
   );
   console.log(
-    'Isolated Chrome authentication, notification preferences, history, media, export, live identity, drafts and attachment limits succeeded.'
+    'Isolated Chrome authentication, notification preferences, history, media, export, live identity, goal drafts and attachment limits succeeded.'
   );
 } finally {
   ws?.close();

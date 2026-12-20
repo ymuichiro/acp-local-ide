@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>acp-local-ide 開発プレビュー</title>
+  <title>ACP Local IDE 開発プレビュー</title>
   <link rel="stylesheet" href="/dev-style.css">
   <script type="module" src="/dev-app.mjs"></script>
 </head>
 <body>
-  <header><div><strong>acp-local-ide</strong> <span class="badge">開発プレビュー</span></div><span id="connection" role="status">接続中</span></header>
+  <header><div><strong>ACP Local IDE</strong> <span class="badge">開発プレビュー</span></div><span id="connection" role="status">接続中</span></header>
   
   <p id="error" class="error" role="alert" hidden></p>
   <p id="agent-error" class="error" role="alert" hidden></p>
@@ -50,16 +50,9 @@
       
     </section>
     <aside>
-      <h2>ファイル</h2>
-      <div class="actions"><button id="refresh-files" type="button" disabled>一覧を更新</button><button id="parent-directory" type="button" disabled>上の階層</button></div>
-      <p id="file-directory" class="path"></p><div id="files" class="stack"></div>
-      <form id="search-form"><label for="search-query">作業場所を検索</label><input id="search-query" maxlength="256" autocomplete="off" required><label for="search-mode">検索対象</label><select id="search-mode"><option value="name">ファイル名</option><option value="content">ファイル内容</option></select><div class="actions"><button type="submit">検索</button><button id="search-cancel" type="button" hidden>検索を中止</button></div></form>
-      <p id="search-status" role="status"></p><div id="search-results" class="stack"></div><button id="search-more" type="button" hidden>次の検索結果</button>
       <h2>Git の変更</h2>
       <form id="git-form"><label for="git-scope">比較範囲</label><select id="git-scope"><option value="staged">ステージ済み</option><option value="working">未ステージ</option><option value="branch">ブランチ比較</option><option value="untracked">未追跡ファイル</option></select><label id="git-base-label" for="git-base" hidden>比較元のブランチまたはコミット</label><input id="git-base" value="main" autocomplete="off" hidden><button type="submit">変更を表示</button></form>
       <p id="git-status" role="status"></p><div id="git-files" class="stack"></div><pre id="git-diff"></pre>
-      <form id="new-file-form"><label for="new-file-path">新規ファイルの相対パス</label><input id="new-file-path" autocomplete="off"><button type="submit">下書きを作成</button></form>
-      <section id="editor" hidden><h2 id="editor-title"></h2><p id="draft-status" role="status"></p><button id="recover-draft" type="button" hidden>このタブの未保存内容を復元</button><section id="disk-conflict" hidden><p>現在のディスク上の内容:</p><pre id="disk-content"></pre><button id="rebase-draft" type="button">このディスク版に下書きを適用</button></section><label for="editor-text">ファイル内容</label><textarea id="editor-text" rows="14" spellcheck="false"></textarea><button id="save-file" type="button">下書きを保存してファイルに反映</button><button id="reference-file" type="button">保存済みファイルを会話に参照</button><button id="delete-draft" type="button">このファイルの下書きを削除</button></section>
     </aside>
   </main>
   <dialog id="login-dialog" class="glass form-dialog" aria-labelledby="login-title">

@@ -3,6 +3,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from pathlib import Path
@@ -20,6 +21,10 @@ spec.loader.exec_module(candidate)
 import package_macos_candidate as packaging
 from macos_app_icon import ICON_FILES, ICON_INFO
 
+VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"][
+    "version"
+]
+
 
 def fixture_binary(directory: Path) -> Path:
     binary = directory / "candidate-binary"
@@ -36,7 +41,7 @@ def fixture_binary(directory: Path) -> Path:
 
 def candidate_cli(command, **_):
     if command[-1] == "--version":
-        stdout = "acp-local-ide candidate 0.1.0 (acp-local-ide-app)\n"
+        stdout = f"acp-local-ide candidate {VERSION} (acp-local-ide-app)\n"
     elif command[-1] == "--help":
         stdout = "Export session history as JSONL from the application.\n"
     else:
@@ -71,7 +76,11 @@ class CandidateTest(unittest.TestCase):
             ):
                 candidate.build(binary, output, "cargo-about")
             info = plistlib.loads((output / "Contents/Info.plist").read_bytes())
+            self.assertEqual(info["CFBundleDisplayName"], "ACP Local IDE")
+            self.assertEqual(info["CFBundleName"], "ACP Local IDE")
             self.assertEqual(info["CFBundleIdentifier"], "com.ymuichiro.acplocalide")
+            self.assertEqual(info["CFBundleShortVersionString"], VERSION)
+            self.assertEqual(info["CFBundleVersion"], VERSION)
             self.assertEqual(info["CFBundleExecutable"], "acp-local-ide-app")
             self.assertEqual(info["CFBundleIconName"], "AppIcon")
             self.assertEqual(info["CFBundleIconFile"], "AppIcon")
@@ -83,8 +92,11 @@ class CandidateTest(unittest.TestCase):
                 (output / "Contents/MacOS/acp-local-ide-app").read_bytes(),
                 binary.read_bytes(),
             )
-            self.assertTrue(
-                (output / "Contents/Resources/CANDIDATE-README.txt").is_file()
+            self.assertEqual(
+                (output / "Contents/Resources/CANDIDATE-README.txt")
+                .read_text(encoding="utf-8")
+                .splitlines()[0],
+                "ACP Local IDE 配布候補",
             )
 
     def test_incomplete_notice_does_not_create_candidate(self):
@@ -105,7 +117,7 @@ class CandidateTest(unittest.TestCase):
             directory = Path(root)
             output = directory / "candidate.app"
             result = subprocess.CompletedProcess(
-                [], 0, "acp-local-ide preview 0.1.0\n", ""
+                [], 0, f"acp-local-ide preview {VERSION}\n", ""
             )
             with (
                 mock.patch.object(

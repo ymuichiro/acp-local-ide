@@ -107,6 +107,8 @@ def run(app, copilot, node, output, provider_model, second_session):
             if result.returncode != 0:
                 raise RuntimeError("synthetic Git setup failed")
 
+        # Seed a working-tree change for the Git diff viewer.
+        (workspace / "synthetic-edit.txt").write_text("after\n", encoding="utf-8")
         recorder = Recorder(stream)
         with SyntheticProvider(
             recorder.record, tool_call=True, second_session=second_session
@@ -262,7 +264,7 @@ def run(app, copilot, node, output, provider_model, second_session):
             observed = False
             marker = False
             second_marker = False
-            edited = False
+            fixture_preserved = False
             try:
                 for _ in range(20):
                     ready, _, _ = select.select([sys.stdin], [], [], 30)
@@ -279,7 +281,7 @@ def run(app, copilot, node, output, provider_model, second_session):
                     second_marker_path.is_file()
                     and second_marker_path.read_text(encoding="utf-8") == "acp_probe"
                 )
-                edited = (workspace / "synthetic-edit.txt").read_text(
+                fixture_preserved = (workspace / "synthetic-edit.txt").read_text(
                     encoding="utf-8"
                 ) == "after\n"
             finally:
@@ -299,7 +301,7 @@ def run(app, copilot, node, output, provider_model, second_session):
                     ui_observed=observed,
                     marker_created=marker,
                     second_marker_created=second_marker,
-                    synthetic_file_edited=edited,
+                    fixture_preserved=fixture_preserved,
                     synthetic_provider_requests=provider.requests,
                     external_model_requests=0,
                     app_stopped_cleanly=clean,
@@ -309,7 +311,7 @@ def run(app, copilot, node, output, provider_model, second_session):
                 observed
                 and marker
                 and (not second_session or second_marker)
-                and edited
+                and fixture_preserved
                 and provider.requests == expected_requests
                 and clean
             )
@@ -320,7 +322,7 @@ def run(app, copilot, node, output, provider_model, second_session):
                         "success": success,
                         "marker_created": marker,
                         "second_marker_created": second_marker,
-                        "file_edited": edited,
+                        "fixture_preserved": fixture_preserved,
                         "provider_requests": provider.requests,
                         "clean": clean,
                     }

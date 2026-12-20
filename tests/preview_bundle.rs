@@ -31,11 +31,12 @@ fn unsigned_preview_bundle_has_the_actual_binary_and_never_overwrites() -> Resul
     assert!(version.status.success());
     assert_eq!(
         String::from_utf8(version.stdout)?.trim(),
-        "acp-local-ide preview 0.1.0"
+        concat!("acp-local-ide preview ", env!("CARGO_PKG_VERSION"))
     );
     let help = Command::new(&executable).arg("--help").output()?;
     assert!(help.status.success());
     let help = String::from_utf8(help.stdout)?;
+    assert!(help.starts_with("ACP Local IDE development preview\n"));
     assert!(help.contains("--backup-preview") && help.contains("--recover-supervised-lock"));
     let preview = temp.path().join("preview-data");
     acp_local_ide::preview::prepare_data_directory(&preview)?;
@@ -50,6 +51,8 @@ fn unsigned_preview_bundle_has_the_actual_binary_and_never_overwrites() -> Resul
     assert_eq!(report["socket"], "absent");
     assert!(!preview.join("acp-local-ide.sqlite3").exists());
     let notice = fs::read_to_string(bundle.join("Contents/Resources/PREVIEW-README.txt"))?;
+    assert!(notice.starts_with("ACP Local IDE 開発プレビュー\n"));
+    assert!(notice.contains("「ACP Local IDE プレビューを終了」"));
     assert!(notice.contains("未署名"));
     assert!(notice.contains("実利用データには使用しない"));
     assert_eq!(
@@ -58,7 +61,7 @@ fn unsigned_preview_bundle_has_the_actual_binary_and_never_overwrites() -> Resul
     );
     let valid = Command::new("python3")
         .arg("-c")
-        .arg("import plistlib,sys; p=plistlib.load(open(sys.argv[1],'rb')); assert p['CFBundleExecutable']=='acp-local-ide-preview-app'; assert p['CFBundlePackageType']=='APPL'; assert p['CFBundleIconName']==p['CFBundleIconFile']=='AppIcon'; assert p['CFBundleIdentifier']=='local.acp-local-ide.preview'")
+        .arg("import plistlib,sys; p=plistlib.load(open(sys.argv[1],'rb')); assert p['CFBundleDisplayName']==p['CFBundleName']=='ACP Local IDE Preview'; assert p['CFBundleExecutable']=='acp-local-ide-preview-app'; assert p['CFBundlePackageType']=='APPL'; assert p['CFBundleIconName']==p['CFBundleIconFile']=='AppIcon'; assert p['CFBundleIdentifier']=='local.acp-local-ide.preview'")
         .arg(bundle.join("Contents/Info.plist"))
         .status()?;
     assert!(valid.success());

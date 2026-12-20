@@ -610,7 +610,7 @@ fn operation_error(err: anyhow::Error) -> Response {
         let message = match command {
             CommandError::ShellEscape => "この画面ではシェルへの直接入力を実行できません。",
             CommandError::Unsupported => {
-                "このコマンドはプレビューでは利用できません。会話と設定の操作をご利用ください。"
+                "この画面ではこのコマンドを利用できません。会話と設定の操作をご利用ください。"
             }
             CommandError::NotAdvertised => {
                 "このエージェントはそのコマンドへの対応を通知していません。"
@@ -783,7 +783,7 @@ fn operation_error(err: anyhow::Error) -> Response {
     if err.downcast_ref::<ExportLimit>().is_some() {
         return error(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "履歴が大きすぎるため、このプレビューでは書き出せません。",
+            "履歴が大きすぎるため、書き出せません。",
         );
     }
     if err.downcast_ref::<HistoryRecordUnavailable>().is_some() {
@@ -808,24 +808,13 @@ fn operation_error(err: anyhow::Error) -> Response {
             "workspace_path_changed",
         );
     }
-    #[cfg(any(target_os = "macos", windows))]
-    if err
-        .downcast_ref::<crate::files::FilePublishedUnverified>()
-        .is_some()
-    {
-        return error_with_kind(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "ファイルは変更された可能性がありますが、保存後の確認に失敗しました。自動再試行せず、ディスク版と下書きを確認してください。",
-            "file_published_unverified",
-        );
-    }
     #[cfg(any(unix, windows))]
     if let Some(reason) = err.downcast_ref::<crate::files::FileAccessError>() {
         let (status, kind, message) = match reason {
             crate::files::FileAccessError::Missing => (
                 StatusCode::NOT_FOUND,
                 "file_missing",
-                "ファイルまたはディレクトリが見つかりません。一覧を更新して対象を確認してください。",
+                "参照先が見つかりません。ファイルを選び直してください。",
             ),
             crate::files::FileAccessError::Denied => (
                 StatusCode::FORBIDDEN,
@@ -834,24 +823,6 @@ fn operation_error(err: anyhow::Error) -> Response {
             ),
         };
         return error_with_kind(status, message, kind);
-    }
-    #[cfg(any(unix, windows))]
-    if let Some(conflict) = err.downcast_ref::<crate::files::FileConflict>() {
-        let (message, kind) = match conflict {
-            crate::files::FileConflict::Changed => (
-                "ファイルが外部で変更されたため保存を中止しました。下書きは保持されています。",
-                "file_changed",
-            ),
-            crate::files::FileConflict::Exists => (
-                "同じ名前のファイルが既にあるため作成を中止しました。下書きは保持されています。",
-                "file_exists",
-            ),
-        };
-        return (
-            StatusCode::CONFLICT,
-            Json(json!({"error":message,"details":{"kind":kind}})),
-        )
-            .into_response();
     }
     if let Some(directory) = err.downcast_ref::<DirectoryChanged>() {
         return (
@@ -2824,43 +2795,6 @@ impl FileBody {
 }
 
 #[cfg(any(unix, windows))]
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct FileListBody {
-    target: SessionTarget,
-    workspace_id: i64,
-    path: String,
-    after: Option<String>,
-    limit: Option<usize>,
-}
-
-#[cfg(any(unix, windows))]
-async fn list_files(
-    State(state): State<WebState>,
-    body: Result<Json<FileListBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    let target = FileTarget {
-        session: &body.target,
-        workspace_id: body.workspace_id,
-        path: &body.path,
-    };
-    match engine
-        .list_files(target, body.after.as_deref(), body.limit.unwrap_or(100))
-        .await
-    {
-        Ok(page) => Json(page).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-#[cfg(any(unix, windows))]
 async fn read_file(
     State(state): State<WebState>,
     body: Result<Json<FileBody>, JsonRejection>,
@@ -2884,31 +2818,6 @@ async fn read_file(
                 "読み取り上限（1 MiB）を超えています。別のテキストファイルを選んでください。",
                 "file_size_limit",
             )
-        }
-        Err(err) => operation_error(err),
-    }
-}
-
-#[cfg(any(unix, windows))]
-async fn file_state(
-    State(state): State<WebState>,
-    body: Result<Json<FileBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    match engine.file_state(body.file_target()).await {
-        Ok(state) => {
-            let state = match state {
-                crate::files::FileState::Missing => "missing",
-                crate::files::FileState::Regular => "regular",
-                crate::files::FileState::Unsupported => "unsupported",
-            };
-            Json(json!({"state":state})).into_response()
         }
         Err(err) => operation_error(err),
     }
@@ -2939,6 +2848,12 @@ async fn search_files(
         Ok(body) => body,
         Err((status, message)) => return error(status, message),
     };
+    if body.mode != crate::search::SearchMode::Name {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "Only file name search is supported.",
+        );
+    }
     let Ok(permit) = state.searches.clone().try_acquire_owned() else {
         return error(StatusCode::TOO_MANY_REQUESTS, "Search is busy; try again.");
     };
@@ -2988,17 +2903,6 @@ async fn search_files(
     }
     match result {
         Ok(Ok(page)) => Json(page).into_response(),
-        Ok(Err(err))
-            if err
-                .downcast_ref::<crate::search::SearchCursorChanged>()
-                .is_some() =>
-        {
-            error_with_kind(
-                StatusCode::CONFLICT,
-                "検索対象のファイルが変わりました。検索を最初からやり直してください。",
-                "search_cursor_changed",
-            )
-        }
         Ok(Err(_)) => error(StatusCode::BAD_REQUEST, "Invalid search request."),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Search failed."),
     }
@@ -3087,163 +2991,6 @@ async fn review_git(
         Ok(result) => Json(result).into_response(),
         Err(err) => operation_error(err),
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DraftListBody {
-    target: SessionTarget,
-    workspace_id: i64,
-    after: Option<String>,
-    limit: Option<usize>,
-}
-
-async fn list_drafts(
-    State(state): State<WebState>,
-    body: Result<Json<DraftListBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    match engine
-        .list_drafts(
-            &body.target,
-            body.workspace_id,
-            body.after.as_deref(),
-            body.limit.unwrap_or(100),
-        )
-        .await
-    {
-        Ok(page) => Json(page).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-async fn read_draft(
-    State(state): State<WebState>,
-    body: Result<Json<FileBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    match engine.read_draft(body.file_target()).await {
-        Ok(draft) => Json(json!({"draft":draft})).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DraftBody {
-    target: SessionTarget,
-    workspace_id: i64,
-    path: String,
-    text: String,
-    base_version: Option<String>,
-    expected_revision: Option<i64>,
-}
-
-async fn write_draft(
-    State(state): State<WebState>,
-    body: Result<Json<DraftBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    let target = FileTarget {
-        session: &body.target,
-        workspace_id: body.workspace_id,
-        path: &body.path,
-    };
-    match engine
-        .write_draft(
-            target,
-            &body.text,
-            body.base_version.as_deref(),
-            body.expected_revision,
-        )
-        .await
-    {
-        Ok(draft) => Json(draft).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct DraftRevisionBody {
-    target: SessionTarget,
-    workspace_id: i64,
-    path: String,
-    revision: i64,
-}
-
-impl DraftRevisionBody {
-    fn file_target(&self) -> FileTarget<'_> {
-        FileTarget {
-            session: &self.target,
-            workspace_id: self.workspace_id,
-            path: &self.path,
-        }
-    }
-}
-
-async fn delete_draft(
-    State(state): State<WebState>,
-    body: Result<Json<DraftRevisionBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    match engine.delete_draft(body.file_target(), body.revision).await {
-        Ok(()) => Json(json!({"deleted":true})).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-#[cfg(any(target_os = "macos", windows))]
-async fn save_file(
-    State(state): State<WebState>,
-    body: Result<Json<DraftRevisionBody>, JsonRejection>,
-) -> Response {
-    let Some(engine) = state.engine else {
-        return missing_engine();
-    };
-    let body = match parse_json(body, "Invalid request body.") {
-        Ok(body) => body,
-        Err((status, message)) => return error(status, message),
-    };
-    match engine
-        .save_file_from_draft(body.file_target(), body.revision)
-        .await
-    {
-        Ok(file) => Json(file).into_response(),
-        Err(err) => operation_error(err),
-    }
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
-async fn save_file() -> Response {
-    error(
-        StatusCode::NOT_IMPLEMENTED,
-        "File saving is unavailable on this platform.",
-    )
 }
 
 async fn events(State(state): State<WebState>, headers: HeaderMap) -> Response {
@@ -3360,7 +3107,12 @@ fn existing_index(candidate: bool) -> Result<Html<String>, StatusCode> {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
     Ok(Html(if candidate {
-        HTML.replace(STAGE, "配布候補")
+        let label = if cfg!(target_os = "macos") {
+            env!("CARGO_PKG_VERSION")
+        } else {
+            "配布候補"
+        };
+        HTML.replace(STAGE, label)
     } else {
         HTML.to_owned()
     }))
@@ -3408,16 +3160,6 @@ async fn commands_script() -> impl IntoResponse {
             "application/javascript; charset=utf-8",
         )],
         include_str!("../public/commands.mjs"),
-    )
-}
-
-async fn file_navigation_script() -> impl IntoResponse {
-    (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
-        include_str!("../public/file-navigation.mjs"),
     )
 }
 
@@ -3741,7 +3483,6 @@ fn build_router(
     };
     let routes = routes
         .route("/commands.mjs", get(commands_script))
-        .route("/file-navigation.mjs", get(file_navigation_script))
         .route("/form-composition.mjs", get(form_composition_script))
         .route("/elicitation.mjs", get(elicitation_script))
         .route("/replay-comparison.mjs", get(replay_comparison_script))
@@ -3847,15 +3588,7 @@ fn build_router(
             "/api/history/export-saved-replay",
             post(export_saved_replay),
         )
-        .route("/api/media/legacy", get(legacy_image))
-        .route("/api/drafts/list", post(list_drafts))
-        .route("/api/drafts/read", post(read_draft))
-        .route(
-            "/api/drafts/write",
-            post(write_draft).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
-        )
-        .route("/api/drafts/delete", post(delete_draft))
-        .route("/api/files/save", post(save_file));
+        .route("/api/media/legacy", get(legacy_image));
     #[cfg(any(unix, windows))]
     let routes = routes
         .route("/api/media/inspect", post(inspect_media))
@@ -3870,9 +3603,7 @@ fn build_router(
     let routes = routes
         .route("/api/media", get(session_media))
         .route("/api/media/cleanup", post(retry_media_cleanup))
-        .route("/api/files/list", post(list_files))
         .route("/api/files/read", post(read_file))
-        .route("/api/files/state", post(file_state))
         .route("/api/files/search", post(search_files))
         .route("/api/files/search/cancel", post(cancel_search))
         .route("/api/git/review", post(review_git));
@@ -4612,7 +4343,14 @@ mod tests {
             .await?;
         assert_eq!(index.status(), StatusCode::OK);
         let html = String::from_utf8(index.into_body().collect().await?.to_bytes().to_vec())?;
-        assert!(html.contains("<title>acp-local-ide 配布候補</title>"));
+        let label = if cfg!(target_os = "macos") {
+            assert!(!html.contains("配布候補"));
+            env!("CARGO_PKG_VERSION")
+        } else {
+            "配布候補"
+        };
+        assert!(html.contains(&format!("<title>ACP Local IDE {label}</title>")));
+        assert!(html.contains(&format!(r#"<span class="app-version">{label}</span>"#)));
         assert!(!html.contains("id=\"rust-preview-notice\""));
         assert!(html.contains("src=\"/app.mjs\""));
         let api = app
@@ -4645,7 +4383,8 @@ mod tests {
                 .contains("script-src 'self'")
         );
         let html = String::from_utf8(index.into_body().collect().await?.to_bytes().to_vec())?;
-        assert!(html.contains("<title>acp-local-ide 開発プレビュー</title>"));
+        assert!(html.contains("<title>ACP Local IDE 開発プレビュー</title>"));
+        assert!(html.contains(r#"<span class="app-version">開発プレビュー</span>"#));
         assert!(html.contains("<h1 id=\"session-title\">チャット</h1>"));
         assert!(!html.contains("Copilot Local"));
         assert!(!html.contains("id=\"rust-preview-notice\""));
@@ -4680,10 +4419,6 @@ mod tests {
                 include_str!("../public/replay-library.mjs"),
             ),
             ("/history.mjs", include_str!("../public/history.mjs")),
-            (
-                "/file-navigation.mjs",
-                include_str!("../public/file-navigation.mjs"),
-            ),
             ("/login.mjs", include_str!("../public/login.mjs")),
             ("/model.mjs", include_str!("../public/model.mjs")),
             (
@@ -4844,10 +4579,6 @@ mod tests {
         for (path, expected) in [
             ("/login.mjs", include_str!("../public/login.mjs")),
             ("/history.mjs", include_str!("../public/history.mjs")),
-            (
-                "/file-navigation.mjs",
-                include_str!("../public/file-navigation.mjs"),
-            ),
             ("/markdown.mjs", include_str!("../public/markdown.mjs")),
             (
                 "/notifications.mjs",
@@ -5589,6 +5320,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn retired_editor_routes_are_unavailable_even_with_a_valid_session() -> anyhow::Result<()>
+    {
+        let temp = tempfile::tempdir()?;
+        let store = Store::open(&temp.path().join("data"))?;
+        let engine = Arc::new(SessionEngine::new(store, OsString::from("unused"), vec![]));
+        let auth = Arc::new(Authentication::default());
+        let token = auth.issue_session("127.0.0.1:4317", Instant::now())?;
+        let app = application_router(auth, engine, 4317);
+        for path in [
+            "/api/files/list",
+            "/api/files/state",
+            "/api/files/save",
+            "/api/drafts/list",
+            "/api/drafts/read",
+            "/api/drafts/write",
+            "/api/drafts/delete",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    request(Method::POST, path)
+                        .header("x-copilot-local-token", &token)
+                        .header("content-type", "application/json")
+                        .body(Body::from("{}"))?,
+                )
+                .await?;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn oversized_json_requests_report_the_applicable_limit() -> anyhow::Result<()> {
         let temp = tempfile::tempdir()?;
         let store = Store::open(&temp.path().join("data"))?;
@@ -5600,7 +5363,6 @@ mod tests {
         for (path, limit) in [
             ("/api/auth/login", 8192),
             ("/api/sessions/labels", 256 * 1024),
-            ("/api/drafts/write", 2 * 1024 * 1024),
             ("/api/prompt", 9 * 1024 * 1024),
         ] {
             let response = app
@@ -6129,32 +5891,6 @@ mod tests {
             assert_eq!(body["details"]["kind"], kind);
             assert!(body["error"].as_str().unwrap().contains("未確認"));
         }
-        Ok(())
-    }
-
-    #[cfg(target_os = "macos")]
-    #[tokio::test]
-    async fn published_file_error_reports_unknown_confirmation_without_details()
-    -> anyhow::Result<()> {
-        let err = anyhow::Error::new(crate::files::FileAccessError::Missing)
-            .context("secret path /private/example")
-            .context(crate::files::FilePublishedUnverified);
-        let response = operation_error(err);
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        let body: serde_json::Value =
-            serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(body["details"]["kind"], "file_published_unverified");
-        assert!(body["error"].as_str().unwrap().contains("可能性"));
-        assert!(!body.to_string().contains("secret"));
-        let err = anyhow::Error::new(std::io::Error::new(
-            std::io::ErrorKind::StorageFull,
-            "secret",
-        ))
-        .context(crate::files::FilePublishedUnverified);
-        let response = operation_error(err);
-        let body: serde_json::Value =
-            serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(body["details"]["kind"], "file_published_unverified");
         Ok(())
     }
 
@@ -6991,7 +6727,7 @@ mod tests {
         let token = auth.issue_session("127.0.0.1:4317", now)?;
         let app = application_router(auth, engine.clone(), 4317);
         let query = json!({"target":opened,"workspaceId":workspace_id,"searchId":uuid::Uuid::new_v4(),
-            "query":"needle","mode":"content","after":null,"limit":20});
+            "query":"visible","mode":"name","after":null,"limit":20});
         let unauthenticated = app
             .clone()
             .oneshot(
@@ -7013,36 +6749,26 @@ mod tests {
             serde_json::from_slice(&result.into_body().collect().await?.to_bytes())?;
         assert_eq!(page["results"].as_array().unwrap().len(), 1);
         assert_eq!(page["results"][0]["path"], "visible.txt");
-        std::fs::write(
-            workspace.join("visible.txt"),
-            "needle one\nneedle two\nneedle three\n",
-        )?;
+        let mut content = query.clone();
+        content["mode"] = json!("content");
+        assert_eq!(
+            app.clone().oneshot(post(&content)?).await?.status(),
+            StatusCode::BAD_REQUEST
+        );
+        std::fs::write(workspace.join("visible2.txt"), "other")?;
         let mut paged = query.clone();
         paged["limit"] = json!(1);
         let response = app.clone().oneshot(post(&paged)?).await?;
         assert_eq!(response.status(), StatusCode::OK);
         let first: serde_json::Value =
             serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(first["results"][0]["line"], 1);
-        let cursor = first["nextAfter"].as_str().expect("more lines");
-        paged["after"] = json!(cursor);
+        assert_eq!(first["results"][0]["path"], "visible.txt");
+        paged["after"] = json!(first["nextAfter"].as_str().expect("more files"));
         let response = app.clone().oneshot(post(&paged)?).await?;
         assert_eq!(response.status(), StatusCode::OK);
         let second: serde_json::Value =
             serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(second["results"][0]["line"], 2);
-        let mut other_query = paged.clone();
-        other_query["query"] = json!("other");
-        assert_eq!(
-            app.clone().oneshot(post(&other_query)?).await?.status(),
-            StatusCode::BAD_REQUEST
-        );
-        std::fs::write(workspace.join("visible.txt"), "changed\nneedle two\n")?;
-        let changed = app.clone().oneshot(post(&paged)?).await?;
-        assert_eq!(changed.status(), StatusCode::CONFLICT);
-        let changed: serde_json::Value =
-            serde_json::from_slice(&changed.into_body().collect().await?.to_bytes())?;
-        assert_eq!(changed["details"]["kind"], "search_cursor_changed");
+        assert_eq!(second["results"][0]["path"], "visible2.txt");
         let mut stale = query.clone();
         stale["target"]["epoch"] = json!("wrong");
         assert_eq!(
@@ -8889,7 +8615,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn file_and_draft_api_is_authenticated_and_revision_checked() -> anyhow::Result<()> {
+    async fn file_reference_api_is_authenticated_and_version_checked() -> anyhow::Result<()> {
         let temp = tempfile::tempdir()?;
         let workspace = temp.path().join("project");
         std::fs::create_dir(&workspace)?;
@@ -8920,18 +8646,6 @@ mod tests {
                 .body(Body::from(value.to_string()))
         };
         let file = json!({"target":opened,"workspaceId":workspace_id,"path":"file.txt"});
-        let listing = json!({"target":opened,"workspaceId":workspace_id,"after":null,"limit":1});
-        assert_eq!(
-            app.clone()
-                .oneshot(
-                    request(Method::POST, "/api/drafts/list")
-                        .header("content-type", "application/json")
-                        .body(Body::from(listing.to_string()))?,
-                )
-                .await?
-                .status(),
-            StatusCode::UNAUTHORIZED
-        );
         let unauthorized = app
             .clone()
             .oneshot(
@@ -8941,33 +8655,7 @@ mod tests {
             )
             .await?;
         assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(
-            app.clone()
-                .oneshot(
-                    request(Method::POST, "/api/files/state")
-                        .header("content-type", "application/json")
-                        .body(Body::from(file.to_string()))?,
-                )
-                .await?
-                .status(),
-            StatusCode::UNAUTHORIZED
-        );
         std::os::unix::fs::symlink("file.txt", workspace.join("link.txt"))?;
-        for (path, expected) in [
-            ("file.txt", "regular"),
-            ("new.txt", "missing"),
-            ("link.txt", "unsupported"),
-        ] {
-            let value = json!({"target":opened,"workspaceId":workspace_id,"path":path});
-            let response = app
-                .clone()
-                .oneshot(post("/api/files/state", value)?)
-                .await?;
-            assert_eq!(response.status(), StatusCode::OK);
-            let body: serde_json::Value =
-                serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-            assert_eq!(body["state"], expected);
-        }
         for value in [
             json!({"target":opened,"workspaceId":workspace_id,"path":"../outside"}),
             json!({"target":opened,"workspaceId":workspace_id,"path":"link.txt/child"}),
@@ -8976,7 +8664,7 @@ mod tests {
         ] {
             assert_eq!(
                 app.clone()
-                    .oneshot(post("/api/files/state", value)?)
+                    .oneshot(post("/api/files/read", value)?)
                     .await?
                     .status(),
                 StatusCode::CONFLICT
@@ -9079,79 +8767,9 @@ mod tests {
                 );
             }
         }
-        let version = read["version"].as_str().unwrap();
-        let large = json!({"target":opened,"workspaceId":workspace_id,"path":"file.txt",
-            "text":"x".repeat(300 * 1024),"baseVersion":version,"expectedRevision":null});
-        let response = app
-            .clone()
-            .oneshot(post("/api/drafts/write", large)?)
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let second = json!({"target":opened,"workspaceId":workspace_id,"path":"file.txt",
-            "text":"after\n","baseVersion":version,"expectedRevision":1});
-        let response = app
-            .clone()
-            .oneshot(post("/api/drafts/write", second)?)
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let stale =
-            json!({"target":opened,"workspaceId":workspace_id,"path":"file.txt","revision":1});
-        let response = app.clone().oneshot(post("/api/files/save", stale)?).await?;
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        assert_eq!(
-            std::fs::read_to_string(workspace.join("file.txt"))?,
-            "before\n"
-        );
-        let current =
-            json!({"target":opened,"workspaceId":workspace_id,"path":"file.txt","revision":2});
-        let response = app
-            .clone()
-            .oneshot(post("/api/files/save", current)?)
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            std::fs::read_to_string(workspace.join("file.txt"))?,
-            "after\n"
-        );
-        let response = app
-            .clone()
-            .oneshot(post("/api/drafts/read", file.clone())?)
-            .await?;
-        let retained: serde_json::Value =
-            serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(retained["draft"]["text"], "after\n");
-        let response = app
-            .clone()
-            .oneshot(post("/api/drafts/list", listing.clone())?)
-            .await?;
-        let page: serde_json::Value =
-            serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
-        assert_eq!(
-            page,
-            json!({"entries":[{"path":"file.txt","revision":2}],"nextAfter":null})
-        );
-        for invalid in [
-            json!({"target":{"sessionId":opened["sessionId"],"epoch":"stale"},"workspaceId":workspace_id,"after":null}),
-            json!({"target":opened,"workspaceId":workspace_id + 10000,"after":null}),
-            json!({"target":opened,"workspaceId":workspace_id,"after":"../bad"}),
-        ] {
-            assert_eq!(
-                app.clone()
-                    .oneshot(post("/api/drafts/list", invalid)?)
-                    .await?
-                    .status(),
-                StatusCode::CONFLICT
-            );
-        }
-        let response = app
-            .clone()
-            .oneshot(post("/api/files/read", file.clone())?)
-            .await?;
-        let saved: serde_json::Value =
-            serde_json::from_slice(&response.into_body().collect().await?.to_bytes())?;
         let operation = uuid::Uuid::new_v4();
         let mut prompt = json!({"target":opened,"operationId":operation,"text":"reference-check","confirmedBranch":null,
-            "references":[{"workspaceId":workspace_id,"path":"file.txt","version":saved["version"]}]});
+            "references":[{"workspaceId":workspace_id,"path":"file.txt","version":read["version"]}]});
         std::fs::write(workspace.join("file.txt"), "changed again\n")?;
         let response = app
             .clone()

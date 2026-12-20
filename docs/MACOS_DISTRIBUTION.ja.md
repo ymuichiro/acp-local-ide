@@ -37,7 +37,7 @@ Apple シリコン向けの配布候補を作ります。配布判断は [受け
 
 ### 前提
 
-- リポジトリのルートで候補ランチャーをビルドする。アイコンのコンパイルには Xcode 26 以降が必要。編集元は [AppIcon.icon](../assets/macos/AppIcon.icon)。候補は既存画面と同じ操作・SQLite 保存先・移行処理を使い、未検証の候補であることを画面に表示する。正式版ではなく、試験用データに限定する。
+- リポジトリのルートで候補ランチャーをビルドする。アイコンのコンパイルには Xcode 26 以降が必要。編集元は [AppIcon.icon](../assets/macos/AppIcon.icon)。候補は既存画面と同じ操作・SQLite 保存先・移行処理を使い、画面にパッケージのバージョンを表示する。公開前の確認は試験用データに限定する。
 - macOS 27.2.1 上で Xcode 27.2 を使って作成したローカル候補の Mach-O では、`LC_BUILD_VERSION` の `minos` が `11.0` だった。`Info.plist` に `LSMinimumSystemVersion` の指定はない。実際の動作の確認範囲は [受け入れ状況](RELEASE_READINESS.ja.md) を参照する。最小 OS の値だけでは、旧版 macOS 上での起動や動作は確認できない。
 - 候補の `Contents/Resources` に、アプリの `LICENSE`、Lucide の `LICENSE-LUCIDE`、出典を付けた `THIRD-PARTY-CARGO.txt` を含める。macOS の固定依存から通知を再生成し、包装・署名の前に同梱した内容と照合する。[配布前のライセンス確認](LICENSE_AUDIT.ja.md)
 - Apple Developer ID Application 証明書と秘密鍵、Xcode の `notarytool`、キーチェーン内の公証用プロファイルを別途用意する。認証情報をコマンドやこのリポジトリに記録しない。

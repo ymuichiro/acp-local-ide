@@ -1,17 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { draftKey, otherAttachmentBytes } from '../dev-web/draft-keys.mjs';
+import { goalDraftKey, otherAttachmentBytes } from '../dev-web/draft-keys.mjs';
 
 test('draft identities distinguish profiles and unambiguous components', () => {
   const first = { agentProfileId: 'a:b', sessionId: 'c' };
   const second = { agentProfileId: 'a', sessionId: 'b:c' };
-  for (const kind of ['file', 'goal']) {
-    assert.notEqual(draftKey(kind, first, 1, 'x:y'), draftKey(kind, second, 1, 'x:y'));
-  }
-  assert.notEqual(draftKey('file', first, 1, 'x:y'), draftKey('file', first, 1, 'x', 'y'));
-  assert.throws(() => draftKey('file', { sessionId: 'c' }));
-  assert.throws(() => draftKey('file', { agentProfileId: 'a', sessionId: '' }));
-  assert.throws(() => draftKey('prompt', first));
+  assert.notEqual(goalDraftKey(first, 1), goalDraftKey(second, 1));
+  assert.notEqual(goalDraftKey(first, 1), goalDraftKey(first, 2));
+  assert.equal(goalDraftKey(first, 1), 'acp-preview-v2:["goal","a:b","c",1]');
+  assert.throws(() => goalDraftKey({ sessionId: 'c' }, 1));
+  assert.throws(() => goalDraftKey({ agentProfileId: 'a', sessionId: '' }, 1));
+  assert.throws(() => goalDraftKey(first, null));
 });
 
 test('attachment limits count other drafts without counting the current draft twice', () => {

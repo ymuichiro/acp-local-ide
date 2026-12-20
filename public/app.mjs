@@ -1,4 +1,4 @@
-import { sessionStatus, needsAttention, sessionIdentity, findSessionForReference } from './activity.mjs';
+import { sessionStatus, sessionIdentity, findSessionForReference } from './activity.mjs';
 import {
   validatePermissions,
   permissionActions,
@@ -80,7 +80,6 @@ import {
   recoverReplaySuffix,
   saveReplayCapture
 } from './replay-library.mjs';
-import { searchLineOffset, positionSearchLine } from './file-navigation.mjs';
 
 const $ = (id) => document.getElementById(id);
 installCompositionFormGuard(document);
@@ -88,11 +87,8 @@ const T = {
   connect: '接続',
   newChat: '新しいチャット',
   searchPlaceholder: '\u691c\u7d22...',
-  allDirectories: 'すべてのディレクトリ',
-  allBranches: 'すべての記録ブランチ',
   searchBody: '本文も検索',
   archived: '保管済みも表示',
-  history: '\u5c65\u6b74',
   addWorkspace: 'ワークスペースを追加',
   allLogs: '全ログを書き出す',
   usage: '利用状況',
@@ -120,17 +116,17 @@ const T = {
   compareBase: '比較元',
   untracked: '未追跡ファイル',
   workingDirectory: '作業ディレクトリ',
-  initialContext: '開始時のコンテキスト枠',
+  initialContext: 'コンテキスト枠',
   inheritContext: 'CLI設定を継承',
   defaultContext: '標準',
   longContext: '拡張 (対応モデルのみ)',
   cancel: 'キャンセル',
-  startSession: 'セッション開始',
-  absolutePath: 'ディレクトリの絶対パス',
+  startSession: '開始',
+  absolutePath: 'フォルダーの絶対パス',
   add: '追加',
   manageSession: '会話を管理',
   displayName: '表示名 (このアプリのみ)',
-  archive: '一覧から保管',
+  archive: 'アーカイブ',
   unarchive: '一覧に戻す',
   deleteCliSession: 'CLIの会話を削除',
   save: '保存',
@@ -143,8 +139,6 @@ const T = {
   download: '保存先を選ぶ',
   copied: 'コピーしました',
   saved: '保存しました',
-  unknown: '未取得',
-  noBranch: 'ブランチ記録なし',
   noHistory: '該当する会話はありません',
   preparing: '\u9001\u4fe1\u6e96\u5099\u4e2d',
   offline: '未接続',
@@ -195,11 +189,11 @@ let S = { phase: 'offline', workspaces: [], sessions: [], goals: [], active: nul
 let seenSeq = 0;
 let online = false;
 let pending = false;
-let inspector = null;
+let inspector = false;
 let workspaceShown = false;
 let floating = null;
 let floatingReturn = null;
-let historyStatus = 'all';
+let historyMode = 'recent';
 let notificationFilter = 'all';
 let paletteCategory = 'all';
 let paletteItems = [];
@@ -216,6 +210,7 @@ try {
   /* Layout persistence is optional. */
 }
 const floatingIds = {
+  config: 'config-panel',
   history: 'sidebar',
   goals: 'goals-panel',
   notifications: 'notification-menu',
@@ -223,6 +218,7 @@ const floatingIds = {
   palette: 'palette'
 };
 const floatingTriggers = {
+  config: 'config-toggle',
   history: 'sidebar-toggle',
   goals: 'goal-toggle',
   notifications: 'notification-bell',
@@ -318,25 +314,6 @@ let sessionLoadingGeneration = 0;
 let diffRequest = 0;
 let untrackedRequest = 0;
 let diffController;
-let rustFilesGeneration = 0,
-  rustFilesView = 0,
-  rustFileReadGeneration = 0,
-  rustFileDirectory = '';
-let rustDraftListGeneration = 0,
-  rustDraftListBusy = false,
-  rustDraftListCursor = null,
-  rustDraftListCount = 0;
-let rustFileSearchGeneration = 0,
-  rustFileSearchJob = null,
-  rustFileSearchCursor = null;
-let rustFileSearchCount = 0,
-  rustFileSearchPartial = false,
-  rustFileSearchSkipped = 0;
-let rustEditor = null,
-  rustEditorTimer = null;
-const rustEditorWrites = new Map(),
-  rustEditorOperations = new Map(),
-  rustEditorMemory = new Map();
 const imageUrls = new Map();
 const viewed = () => previewSession ?? S.active;
 function rustActiveTarget(active) {
@@ -445,7 +422,15 @@ function el(tag, className = '', text) {
   more.type = 'button';
   more.hidden = true;
   discovery.append(heading, search, discoveryStatus, discoveryResults, more);
-  $('history').after(discovery);
+  const tools = $('history-tools-dialog');
+  tools.append(discovery);
+  tools.addEventListener('close', () => {
+    if (tools.open) return;
+    for (const detail of tools.querySelectorAll('details')) detail.open = false;
+    clearRustDiscovery();
+    invalidateRustMediaAudit();
+    invalidateRustStorage();
+  });
   const cleanup = el('section');
   cleanup.id = 'rust-media-cleanup';
   const cleanupStatus = el('p', 'muted');
@@ -523,22 +508,22 @@ function el(tag, className = '', text) {
   const modeSelect = el('select');
   modeSelect.id = 'rust-mode-select';
   modeSelect.setAttribute('aria-label', T.mode);
-  const modeChevron = icon('chevron-down');
-  modeChevron.classList.add('chevron');
-  modeLabel.append(modeSelect, modeChevron);
+  modeLabel.hidden = true;
+  modeLabel.append(modeSelect);
   $('model-select').closest('label').before(modeLabel);
   const yoloInput = el('input');
   yoloInput.type = 'checkbox';
   yoloInput.id = 'rust-request-yolo';
   yoloLabel.append(yoloInput, el('span', '', 'この会話で CLI の全許可を要求'));
-  const modelLabel = el('label', '', '開始時のモデル ID（任意）');
+  const modelLabel = el('label', '', 'モデル ID（任意）');
   modelLabel.htmlFor = 'rust-new-model';
   const modelInput = el('input');
   modelInput.id = 'rust-new-model';
   modelInput.autocomplete = 'off';
   modelInput.maxLength = 256;
   modelInput.placeholder = '例: gpt-6-luna';
-  $('new-context').after(modelLabel, modelInput, yoloLabel);
+  $('new-context').after(modelLabel, modelInput);
+  $('new-options').after(yoloLabel);
   const yoloResume = el('button', 'subtle', '全許可を要求して再開');
   yoloResume.id = 'rust-resume-yolo';
   yoloResume.type = 'button';
@@ -702,239 +687,6 @@ function iconControl(button, name, label) {
   button.setAttribute('aria-label', label);
   return button;
 }
-{
-  const toggle = iconControl(el('button', 'icon'), 'folder', 'ファイル');
-  toggle.id = 'rust-files-toggle';
-  toggle.type = 'button';
-  toggle.setAttribute('aria-controls', 'inspector');
-  toggle.setAttribute('aria-expanded', 'false');
-  $('diff-toggle').after(toggle);
-  const panel = el('section', 'inspector-content');
-  panel.id = 'rust-files-panel';
-  panel.hidden = true;
-  const refresh = iconControl(el('button', 'icon'), 'refresh', 'ファイル一覧を更新');
-  refresh.id = 'rust-files-refresh';
-  refresh.type = 'button';
-  refresh.hidden = true;
-  $('refresh-diff').after(refresh);
-  const parent = el('button', 'subtle', '上のフォルダー');
-  parent.id = 'rust-files-parent';
-  parent.type = 'button';
-  const path = el('p', 'muted');
-  path.id = 'rust-files-path';
-  const notice = el('p', 'muted');
-  notice.id = 'rust-files-notice';
-  notice.setAttribute('aria-live', 'polite');
-  const list = el('div');
-  list.id = 'rust-files-list';
-  const create = el('form', 'rust-file-create');
-  create.id = 'rust-file-create';
-  const createLabel = el('label', 'muted', '現在のフォルダーに新規ファイル');
-  createLabel.htmlFor = 'rust-file-create-name';
-  const createName = el('input');
-  createName.id = 'rust-file-create-name';
-  createName.type = 'text';
-  createName.placeholder = 'ファイル名';
-  createName.autocomplete = 'off';
-  const createButton = el('button', 'subtle', '下書きを作成');
-  createButton.type = 'submit';
-  create.append(createLabel, createName, createButton);
-  const lookup = el('form', 'rust-file-lookup');
-  const lookupLabel = el('label', 'muted', '一覧にない下書きをパスで確認');
-  lookupLabel.htmlFor = 'rust-file-lookup-path';
-  const lookupPath = el('input');
-  lookupPath.id = 'rust-file-lookup-path';
-  lookupPath.type = 'text';
-  lookupPath.placeholder = '作業場所からの相対パス';
-  lookupPath.autocomplete = 'off';
-  const lookupButton = el('button', 'subtle', '確認');
-  lookupButton.type = 'submit';
-  lookup.append(lookupLabel, lookupPath, lookupButton);
-  const draftsHeading = el('div', 'panel-title');
-  const draftsRefresh = el('button', 'subtle', '一覧を更新');
-  draftsRefresh.type = 'button';
-  draftsRefresh.id = 'rust-drafts-refresh';
-  draftsHeading.append(el('h3', '', '保存済み下書き'), draftsRefresh);
-  const draftsStatus = el('p', 'muted');
-  draftsStatus.id = 'rust-drafts-status';
-  draftsStatus.setAttribute('aria-live', 'polite');
-  const draftsList = el('div');
-  draftsList.id = 'rust-drafts-list';
-  const draftsMore = el('button', 'subtle', 'さらに表示');
-  draftsMore.type = 'button';
-  draftsMore.id = 'rust-drafts-more';
-  draftsMore.hidden = true;
-  const searchForm = el('form', 'rust-file-search');
-  searchForm.id = 'rust-file-search';
-  const searchLabel = el('label', 'muted', '作業場所のファイル検索');
-  searchLabel.htmlFor = 'rust-file-search-query';
-  const searchQuery = el('input');
-  searchQuery.id = 'rust-file-search-query';
-  searchQuery.type = 'search';
-  const searchMode = el('select');
-  searchMode.id = 'rust-file-search-mode';
-  searchMode.setAttribute('aria-label', 'ファイル検索の対象');
-  for (const [value, label] of [
-    ['name', '名前'],
-    ['content', '本文']
-  ]) {
-    const option = el('option', '', label);
-    option.value = value;
-    searchMode.append(option);
-  }
-  const searchSubmit = el('button', 'subtle', '検索');
-  searchSubmit.type = 'submit';
-  const searchCancel = el('button', 'subtle', '中止');
-  searchCancel.id = 'rust-file-search-cancel';
-  searchCancel.type = 'button';
-  searchCancel.hidden = true;
-  const searchMore = el('button', 'subtle', 'さらに表示');
-  searchMore.id = 'rust-file-search-more';
-  searchMore.type = 'button';
-  searchMore.hidden = true;
-  const searchStatus = el('p', 'muted');
-  searchStatus.id = 'rust-file-search-status';
-  searchStatus.setAttribute('aria-live', 'polite');
-  const searchResults = el('div');
-  searchResults.id = 'rust-file-search-results';
-  searchForm.append(searchLabel, searchQuery, searchMode, searchSubmit, searchCancel);
-  const title = el('p', 'muted');
-  title.id = 'rust-file-title';
-  const content = el('pre', 'rust-file-content');
-  content.id = 'rust-file-content';
-  content.hidden = true;
-  const editor = el('section', 'rust-file-editor');
-  editor.id = 'rust-file-editor';
-  editor.hidden = true;
-  const editorText = el('textarea');
-  editorText.id = 'rust-file-text';
-  editorText.rows = 14;
-  editorText.setAttribute('aria-label', 'ファイルの下書き');
-  editorText.spellcheck = false;
-  const status = el('p', 'muted');
-  status.id = 'rust-file-status';
-  status.setAttribute('aria-live', 'polite');
-  const actions = el('div', 'rust-file-actions');
-  for (const [id, label] of [
-    ['rust-file-save', 'ファイルに保存'],
-    ['rust-file-review', 'ディスク版を確認'],
-    ['rust-file-rebase', '確認した版に下書きを適用'],
-    ['rust-file-recover', 'このタブの内容を復元'],
-    ['rust-file-delete', '下書きを削除']
-  ]) {
-    const button = el('button', 'subtle', label);
-    button.type = 'button';
-    button.id = id;
-    actions.append(button);
-  }
-  const disk = el('pre', 'rust-file-content');
-  disk.id = 'rust-file-disk';
-  disk.hidden = true;
-  editor.append(editorText, status, actions, disk);
-  panel.append(
-    parent,
-    path,
-    notice,
-    list,
-    create,
-    lookup,
-    draftsHeading,
-    draftsStatus,
-    draftsList,
-    draftsMore,
-    searchForm,
-    searchStatus,
-    searchResults,
-    searchMore,
-    title,
-    content,
-    editor
-  );
-  $('inspector').append(panel);
-  toggle.addEventListener('click', () => {
-    if (inspector === 'files') closeInspector();
-    else void showInspector('files');
-  });
-  refresh.addEventListener('click', () => {
-    void loadRustFiles().catch(showError);
-  });
-  draftsRefresh.addEventListener('click', () => {
-    void loadRustDrafts(false).catch(showError);
-  });
-  draftsMore.addEventListener('click', () => {
-    void loadRustDrafts(true).catch(showError);
-  });
-  parent.addEventListener('click', () => {
-    rustFileDirectory = rustFileDirectory.split('/').slice(0, -1).join('/');
-    void loadRustFiles().catch(showError);
-  });
-  lookup.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const scope = rustFileScope(),
-      relative = lookupPath.value;
-    if (!scope) {
-      showError(new Error('接続中の会話と作業場所を確認してください。'));
-      return;
-    }
-    if (!validRustRelativePath(relative)) {
-      showError(new Error('作業場所からの相対パスを入力してください。'));
-      return;
-    }
-    void readRustFile(scope, relative).catch(showError);
-  });
-  create.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const scope = rustFileScope(),
-      name = createName.value;
-    if (!scope) {
-      showError(new Error('接続中の会話と作業場所を確認してください。'));
-      return;
-    }
-    if (!validRustRelativePath(name) || name.includes('/')) {
-      showError(new Error('現在のフォルダーに作成するファイル名を入力してください。'));
-      return;
-    }
-    const path = rustFileDirectory ? `${rustFileDirectory}/${name}` : name;
-    void createRustFileDraft(scope, path).catch(showError);
-  });
-  searchForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    void searchRustFiles(false).catch(showError);
-  });
-  searchQuery.addEventListener('input', clearRustFileSearch);
-  searchMode.addEventListener('change', clearRustFileSearch);
-  searchMore.addEventListener('click', () => {
-    void searchRustFiles(true).catch(showError);
-  });
-  searchCancel.addEventListener('click', () => {
-    clearRustFileSearch();
-    searchStatus.textContent = '検索の中止を要求しました。';
-  });
-  editorText.addEventListener('input', rustFileEdited);
-  for (const [id, operation] of [
-    ['rust-file-save', saveRustFile],
-    ['rust-file-review', reviewRustFile],
-    ['rust-file-rebase', rebaseRustFile],
-    ['rust-file-recover', recoverRustFile],
-    ['rust-file-delete', deleteRustFileDraft]
-  ]) {
-    $(id).addEventListener('click', () => {
-      const item = rustEditor;
-      if (!item || rustEditorOperations.has(item.key)) return;
-      const task = operation();
-      rustEditorOperations.set(item.key, task);
-      void task.catch(showError).finally(() => {
-        if (rustEditorOperations.get(item.key) === task) rustEditorOperations.delete(item.key);
-      });
-    });
-  }
-  window.addEventListener('beforeunload', (event) => {
-    if ([...rustEditorMemory.values()].some((item) => item.backupFailed)) {
-      event.preventDefault();
-      event.returnValue = '';
-    }
-  });
-}
 const shortPath = (value) => value?.split('/').filter(Boolean).at(-1) || value || 'Workspace';
 
 function workspaceCaption(path) {
@@ -983,9 +735,13 @@ function renderNotificationSettings() {
   const preferenceEnabled = notificationSettings.enabled && rustDesktopEnabled;
   const enabled =
     allowed && preferenceEnabled && ['complete', 'approval', 'error'].some((key) => notificationSettings[key]);
-  $('notification-bell').classList.toggle('is-active', enabled);
-  $('notification-bell').title = '\u901a\u77e5';
-  $('notification-bell').setAttribute('aria-label', $('notification-bell').title);
+  const desktopStatus = !rustNotificationsReady
+    ? 'デスクトップ通知は未確認'
+    : enabled
+      ? 'デスクトップ通知はオン'
+      : 'デスクトップ通知はオフ';
+  $('notification-bell').title = `通知（${desktopStatus}）`;
+  $('notification-bell').setAttribute('aria-description', desktopStatus);
   for (const key of ['enabled', 'complete', 'approval', 'error', 'sound']) {
     const node = $(`notification-${key}`);
     const value = key === 'enabled' ? preferenceEnabled : notificationSettings[key];
@@ -1194,7 +950,10 @@ function selectOptions(node, entries, value, placeholder) {
     for (const entry of entries) {
       const o = el('option', '', entry.name ?? entry.value);
       o.value = entry.value;
-      o.title = entry.description ?? '';
+      // Suppress inherited select tooltips over the open menu.
+      o.title = '';
+      if (entry.description && entry.description !== o.textContent)
+        o.setAttribute('aria-description', entry.description);
       node.append(o);
     }
     if (!entries.length) {
@@ -1261,6 +1020,7 @@ function syncDraft() {
   selectedDraft = id;
   const draft = id ? drafts.get(id) : null;
   $('prompt').value = draft?.text ?? '';
+  fitPromptRows();
   attachments = draft?.images ?? [];
   rustReferences = draft?.references ?? [];
   draftRevision = draft?.revision ?? 0;
@@ -1292,6 +1052,7 @@ function clearSubmittedDraft(submission) {
   ) {
     if (submission.references.length) clearSubmittedRustReferences(submission);
     $('prompt').value = '';
+    fitPromptRows();
     attachments = [];
     draftRevision++;
     renderAttachments();
@@ -1352,7 +1113,7 @@ function saveRustGoalDraft() {
     );
     return true;
   } catch {
-    rustGoalNotice.textContent = 'このタブの Goal 下書きを保存できません。保存操作は行えません。';
+    rustGoalNotice.textContent = 'このタブの目標の下書きを保存できません。保存操作は行えません。';
     return false;
   }
 }
@@ -1408,16 +1169,17 @@ function syncRustGoalContext() {
           rustGoalCreate = draft.create;
           $('goal-id').value = draft.id ?? '';
           for (const field of ['title', 'now', 'blocker', 'next']) $(`goal-${field}`).value = draft.fields[field];
+          $('goal-details').open = Boolean(draft.fields.now || draft.fields.blocker || draft.fields.next);
           rustGoalFirstSelection = false;
         }
       } catch {
         rustGoalBlocked = true;
-        rustGoalNotice.textContent = 'このタブの Goal 下書きを読み取れません。保存内容は変更していません。';
+        rustGoalNotice.textContent = 'このタブの目標の下書きを読み取れません。保存内容は変更していません。';
       }
     }
   }
   if (!rustGoalBlocked)
-    rustGoalNotice.textContent = next ? 'Goal を取得中…' : '実行中の会話と作業場所を選択してください。';
+    rustGoalNotice.textContent = next ? '目標を取得中…' : '実行中の会話と作業場所を選択してください。';
   renderGoals();
   if (next) void refreshRustGoals().catch(showError);
 }
@@ -1426,13 +1188,13 @@ async function refreshRustGoals() {
   if (!scope || !sameRustGoalScope(scope)) return;
   const generation = ++rustGoalGeneration;
   rustGoalReady = false;
-  if (!rustGoalBlocked) rustGoalNotice.textContent = 'Goal を取得中…';
+  if (!rustGoalBlocked) rustGoalNotice.textContent = '目標を取得中…';
   renderGoals();
   try {
     const result = await api('/api/goals/list', { target: scope.target, workspaceId: scope.workspaceId });
     if (generation !== rustGoalGeneration || !sameRustGoalScope(scope)) return;
     const ids = new Set();
-    if (!Array.isArray(result?.goals) || result.goals.length > 100) throw new Error('Goal 一覧が不正です。');
+    if (!Array.isArray(result?.goals) || result.goals.length > 100) throw new Error('目標の一覧が不正です。');
     const rows = result.goals.map((row) => {
       if (
         typeof row?.id !== 'string' ||
@@ -1444,7 +1206,7 @@ async function refreshRustGoals() {
         !['title', 'now', 'blocker', 'next'].every((field) => typeof row[field] === 'string') ||
         !(row.updatedAt === null || typeof row.updatedAt === 'string')
       )
-        throw new Error('Goal の識別情報が不正です。');
+        throw new Error('目標の識別情報が不正です。');
       ids.add(row.id);
       return { ...row, updatedAt: row.updatedAt ?? '' };
     });
@@ -1456,12 +1218,12 @@ async function refreshRustGoals() {
         ? '作成結果は未確認です。同じ内容で再試行するか、一覧を確認してください。'
         : goalSelectedId && (!selected || (selected.revision !== goalRevision && goalChanged()))
           ? '保存先が変更または削除されました。下書きは残しています。内容を確認してください。'
-          : 'Goal は作業場所ごとに保存されます。';
+          : '';
     }
     renderGoals();
   } catch (error) {
     if (generation !== rustGoalGeneration || !sameRustGoalScope(scope)) return;
-    rustGoalNotice.textContent = `Goal 一覧を取得できません: ${error.message}`;
+    rustGoalNotice.textContent = `目標の一覧を取得できません。 ${error.message}`;
     renderGoals();
   }
 }
@@ -1477,22 +1239,22 @@ async function saveRustGoal() {
     rustGoalBusy ||
     !fields.title
   ) {
-    throw new Error('会話と Goal の保存状態を確認してください。');
+    throw new Error('会話と目標の保存状態を確認してください。');
   }
   const id = goalSelectedId,
     revision = goalRevision;
   if (id && !S.goals.some((row) => row.id === id && row.revision === revision)) {
-    throw new Error('Goal が変更または削除されました。下書きを確認してください。');
+    throw new Error('目標が変更または削除されました。下書きを確認してください。');
   }
   if (!id) {
     if (rustGoalCreate && JSON.stringify(rustGoalCreate.fields) !== JSON.stringify(fields)) {
       throw new Error(
-        '前回の作成結果は未確認です。同じ内容に戻して再試行するか、結果を確認してから新しい Goal を選んでください。'
+        '前回の作成結果は未確認です。同じ内容に戻して再試行するか、結果を確認してから新しい目標を選んでください。'
       );
     }
     rustGoalCreate ??= { id: crypto.randomUUID(), fields };
   }
-  if (!saveRustGoalDraft()) throw new Error('再送時の重複を防ぐため、Goal の下書きを保存してください。');
+  if (!saveRustGoalDraft()) throw new Error('再送時の重複を防ぐため、目標の下書きを保存してください。');
   const attempt = { scope, revision: rustGoalRevision };
   rustGoalBusy = attempt;
   renderGoals();
@@ -1514,16 +1276,16 @@ async function saveRustGoal() {
       (id && result.revision !== revision + 1) ||
       !['title', 'now', 'blocker', 'next'].every((field) => result[field] === fields[field])
     ) {
-      throw new Error('Goal の保存結果を確認できません。');
+      throw new Error('目標の保存結果を確認できません。');
     }
     rustGoalCreate = null;
     const persisted = loadGoal({ ...result, updatedAt: result.updatedAt ?? '' });
-    rustGoalNotice.textContent = 'Goal を保存しました。';
+    rustGoalNotice.textContent = '目標を保存しました。';
     toast(T.saved);
     await refreshRustGoals();
     if (!persisted && sameRustGoalScope(scope))
       rustGoalNotice.textContent =
-        'Goal は保存されましたが、このタブの下書きを更新できませんでした。再読込後に一覧を確認してください。';
+        '目標は保存されましたが、このタブの下書きを更新できませんでした。再読込後に一覧を確認してください。';
   } catch (error) {
     if (rustGoalBusy === attempt && sameRustGoalScope(scope)) {
       rustGoalNotice.textContent = `保存結果を確認できません。下書きは残しています: ${error.message}`;
@@ -1549,10 +1311,10 @@ async function deleteRustGoal() {
     !id ||
     !S.goals.some((row) => row.id === id && row.revision === revision)
   )
-    throw new Error('削除対象の Goal を確認してください。');
+    throw new Error('削除対象の目標を確認してください。');
   if (
     !confirm(
-      `このGoalをアプリの現在のデータから削除しますか?${goalChanged() ? ' 未保存の変更も破棄されます。' : ''} 識別子と作業場所の削除記録、移行元とバックアップは残ります。`
+      `この目標をアプリの現在のデータから削除しますか?${goalChanged() ? ' 未保存の変更も破棄されます。' : ''} 識別子と作業場所の削除記録、移行元とバックアップは残ります。`
     )
   )
     return;
@@ -1575,12 +1337,12 @@ async function deleteRustGoal() {
     await refreshRustGoals();
     if (!persisted && sameRustGoalScope(scope))
       rustGoalNotice.textContent =
-        'Goal は削除されましたが、このタブの下書きを更新できませんでした。再読込後に一覧を確認してください。';
+        '目標は削除されましたが、このタブの下書きを更新できませんでした。再読込後に一覧を確認してください。';
   } catch (error) {
     if (rustGoalBusy === attempt && sameRustGoalScope(scope)) {
       await refreshRustGoals();
       if (sameRustGoalScope(scope))
-        rustGoalNotice.textContent = `削除結果を確認できません。Goal を確認してください: ${error.message}`;
+        rustGoalNotice.textContent = `削除結果を確認できません。目標を確認してください。 ${error.message}`;
     }
   } finally {
     if (rustGoalBusy === attempt) {
@@ -1638,6 +1400,7 @@ function loadGoal(row) {
   ]) {
     $(id).value = row?.[field] ?? '';
   }
+  $('goal-details').open = Boolean(row?.now || row?.blocker || row?.next);
   goalBaseline = JSON.stringify(goalFields());
   try {
     if (row) localStorage.setItem(goalSelectionKey(), row.id);
@@ -1657,8 +1420,8 @@ function pickGoal(id, ask = true) {
     (goalChanged() || rustGoalCreate) &&
     !confirm(
       rustGoalCreate
-        ? '未保存の変更を破棄して別のGoalを開きますか? 保存結果が未確認の作成は完了している場合があります。'
-        : '未保存の変更を破棄して別のGoalを開きますか?'
+        ? '未保存の変更を破棄して別の目標を開きますか? 保存結果が未確認の作成は完了している場合があります。'
+        : '未保存の変更を破棄して別の目標を開きますか?'
     )
   )
     return false;
@@ -1678,16 +1441,17 @@ function renderGoalList() {
     item.type = 'button';
     item.dataset.goalId = goal.id;
     item.setAttribute('aria-current', goal.id === goalSelectedId ? 'true' : 'false');
-    item.append(icon('target'), el('span', '', goal.title));
+    item.title = goal.title;
+    item.append(el('span', '', goal.title));
     item.addEventListener('click', () => pickGoal(goal.id));
     list.append(item);
   }
-  if (!rows.length) list.append(el('p', 'goal-empty', 'Goalはありません'));
 }
 function renderGoals() {
   const cwd = goalWorkspace(),
     rows = workspaceGoals();
-  $('goal-project').textContent = cwd;
+  $('goal-project').textContent = cwd ? shortPath(cwd) : '';
+  $('goal-project').title = cwd || '';
   if (rustGoalFirstSelection && rustGoalReady && !rustGoalBusy && !rustGoalBlocked) {
     rustGoalFirstSelection = false;
     loadGoal(rows.find((g) => g.id === preferredGoalId(rows)) ?? null);
@@ -1714,7 +1478,7 @@ function goalContext(goal) {
 }
 function importGoal(goal) {
   if (!S.active || previewSession) throw new Error('実行対象の会話に戻ってから取り込んでください。');
-  if (!goal?.title?.trim()) throw new Error('Goalを選択してください。');
+  if (!goal?.title?.trim()) throw new Error('目標を選択してください。');
   const prompt = $('prompt'),
     current = prompt.value;
   const content = goalContext(goal);
@@ -2237,7 +2001,6 @@ function updateConfigControls() {
   $('refresh-sessions').disabled = !online;
   $('new-chat').disabled = pending || !!queuedPromptRequest || !online || !['idle', 'offline'].includes(S.phase);
   $('welcome-new').disabled = $('new-chat').disabled;
-  $('history-new').disabled = $('new-chat').disabled;
   $('connect').disabled = pending || !online || !['idle', 'offline'].includes(S.phase);
   $('export-current').hidden = !viewed();
   if (rustDiscoveryScope && !rustDiscoveryCurrent(rustDiscoveryScope))
@@ -2539,6 +2302,149 @@ function rustCliFeatures() {
   return rustCliProbe;
 }
 
+// The hidden selects remain the authoritative CLI choices and change handlers.
+const configCategories = new Map();
+let configSource = null;
+let configChoiceSignature = null;
+let configHoverTimer;
+
+function cancelConfigHover() {
+  clearTimeout(configHoverTimer);
+}
+
+function queueConfigHover(event, select) {
+  cancelConfigHover();
+  const button = event.currentTarget;
+  if (event.pointerType !== 'mouse' || event.buttons || select.disabled || select === configSource) return;
+  if ($('config-panel').classList.contains('compact')) return;
+  // Crossing another row diagonally on the way to an open submenu needs more grace.
+  configHoverTimer = setTimeout(
+    () => {
+      if (floating !== 'config' || button.hidden || select.disabled || $('config-panel').classList.contains('compact'))
+        return;
+      if (document.activeElement === $('config-search') && $('config-search').value) return;
+      showConfigCategory(select, false);
+    },
+    configSource ? 250 : 120
+  );
+}
+
+function layoutConfigPanel() {
+  if (floating !== 'config') return;
+  const panel = $('config-panel');
+  const rect = panel.parentElement.getBoundingClientRect();
+  const right = innerWidth - rect.right;
+  const compact = right < 276 && rect.right < 540;
+  panel.style.setProperty('--config-right', right + 'px');
+  panel.style.setProperty('--config-bottom', innerHeight - rect.top + 'px');
+  panel.classList.toggle('opens-right', right >= 276);
+  panel.classList.toggle('compact', compact);
+  panel.classList.toggle('choosing', !!configSource);
+  $('config-categories').hidden = compact && !!configSource;
+  $('config-options').hidden = !configSource;
+  $('config-back').hidden = !compact || !configSource;
+}
+
+function renderConfigOptions() {
+  const select = configSource;
+  const search = $('config-search');
+  search.hidden = select.id !== 'model-select' || select.options.length < 8;
+  const query = search.hidden ? '' : search.value.trim().toLowerCase();
+  const signature = JSON.stringify([select.dataset.signature, select.value, query, select.disabled]);
+  if (signature === configChoiceSignature) return;
+  configChoiceSignature = signature;
+  const list = $('config-choices');
+  const buttons = [];
+  for (const option of select.options) {
+    if (query && !option.textContent.toLowerCase().includes(query)) continue;
+    const button = el('button', 'config-choice');
+    button.type = 'button';
+    button.dataset.value = option.value;
+    button.disabled = option.disabled || select.disabled;
+    button.setAttribute('aria-pressed', String(option.selected));
+    const description = option.getAttribute('aria-description');
+    if (description) button.setAttribute('aria-description', description);
+    button.append(el('span', '', option.textContent));
+    if (option.selected) button.append(icon('check'));
+    button.addEventListener('click', () => {
+      if (configSource !== select || select.disabled || option.disabled || !select.contains(option)) return;
+      showConfigCategory(null);
+      if (option.selected) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    buttons.push(button);
+  }
+  const hadFocus = list.contains(document.activeElement);
+  list.replaceChildren(...buttons);
+  $('config-empty').hidden = buttons.length > 0;
+  if (hadFocus) focusConfigChoice();
+}
+
+function focusConfigChoice() {
+  const list = $('config-choices');
+  const current = list.querySelector('button[aria-pressed="true"]:enabled') ?? list.querySelector('button:enabled');
+  (current ?? ($('config-search').hidden ? $('config-back') : $('config-search'))).focus();
+}
+
+function showConfigCategory(select, focusOptions = true) {
+  cancelConfigHover();
+  const previous = configSource;
+  if (select !== previous) {
+    configChoiceSignature = null;
+    $('config-search').value = '';
+  }
+  if (!focusOptions && $('config-options').contains(document.activeElement))
+    configCategories.get(select).focus({ preventScroll: true });
+  configSource = select;
+  for (const [source, button] of configCategories) button.setAttribute('aria-expanded', String(source === select));
+  layoutConfigPanel();
+  if (select) {
+    const label = select.getAttribute('aria-label');
+    $('config-back').querySelector('span').textContent = label;
+    $('config-back').setAttribute('aria-label', label + 'から会話の設定に戻る');
+    $('config-choices').setAttribute('aria-label', label);
+    renderConfigOptions();
+    if (!focusOptions) return;
+    if ($('config-search').hidden) focusConfigChoice();
+    else $('config-search').focus();
+  } else {
+    const origin = configCategories.get(previous);
+    const first = $('config-categories').querySelector('button:not([hidden])');
+    (origin && !origin.hidden ? origin : first)?.focus({ preventScroll: true });
+  }
+}
+
+function syncConfigSummary() {
+  const trigger = $('config-toggle');
+  const labels = [];
+  for (const [select, button] of configCategories) {
+    const label = select.selectedOptions[0]?.textContent;
+    button.hidden = select.closest('.config-control').hidden || !label;
+    if (button.hidden) continue;
+    labels.push(label);
+    button.querySelector('.config-label').textContent = select.getAttribute('aria-label');
+    button.querySelector('.config-value').textContent = label;
+    button.setAttribute('aria-disabled', String(select.disabled));
+    for (const attribute of ['aria-description', 'aria-describedby']) {
+      if (select.hasAttribute(attribute)) button.setAttribute(attribute, select.getAttribute(attribute));
+      else button.removeAttribute(attribute);
+    }
+  }
+  trigger.hidden = !labels.length;
+  const summary = labels.join(' · ');
+  if (trigger.textContent !== summary) {
+    trigger.textContent = summary;
+    trigger.setAttribute('aria-label', '会話の設定、' + summary);
+  }
+  if (floating !== 'config') return;
+  if (trigger.hidden) closeFloating(false);
+  else if (configSource) {
+    if (configSource.disabled || configCategories.get(configSource).hidden) showConfigCategory(null);
+    else renderConfigOptions();
+  }
+}
+
 function updateRustConfigControls(busy) {
   const probe = rustCliFeatures();
   const requestedModel =
@@ -2565,7 +2471,7 @@ function updateRustConfigControls(busy) {
       node.options[0].disabled = true;
       node.dataset.configId = '$context-restart';
       node.disabled = busy || !!rustConfigBarrier;
-      node.title = '再起動時のコンテキスト要求（実際の適用状態は未確認）';
+      node.setAttribute('aria-description', '再起動時のコンテキスト要求（実際の適用状態は未確認）');
       continue;
     }
     const confirmed = available && available.choices.some((choice) => choice.value === available.config.currentValue);
@@ -2603,8 +2509,8 @@ function updateRustConfigControls(busy) {
       selectOptions(node, tiers, requestedFusion ? (fusion.tier ?? 'default') : 'default', T.notAvailable);
       node.dataset.configId = '$fusion-tier-restart';
       node.disabled = busy || !!rustConfigBarrier;
-      node.title = 'Fusion tier の CLI 要求（実際の適用状態は未確認）';
-      node.setAttribute('aria-label', node.title);
+      node.setAttribute('aria-label', 'Fusion tier の CLI 要求（実際の適用状態は未確認）');
+      node.removeAttribute('aria-description');
       continue;
     }
     control.hidden ||= !available && !(id === 'model-select' && (requestedModel || requestedFusion));
@@ -2634,15 +2540,11 @@ function updateRustConfigControls(busy) {
     }
     node.dataset.configId = available?.config.id ?? '';
     node.disabled = busy || !!rustConfigBarrier || !available || !Number.isSafeInteger(S.active?.configRevision);
-    node.title =
-      available?.config.description ??
-      (id === 'rust-mode-select'
-        ? T.mode
-        : id === 'context-select'
-          ? T.context
-          : id === 'model-select'
-            ? T.model
-            : T.effort);
+    const description = available?.config.description;
+    if (id === 'effort-select') node.setAttribute('aria-label', T.effort);
+    if (description && description !== node.getAttribute('aria-label'))
+      node.setAttribute('aria-description', description);
+    else node.removeAttribute('aria-description');
     if (id === 'model-select') {
       const actualModel = confirmed ? available.config.currentValue : null;
       const note = requestedFusion
@@ -2652,13 +2554,11 @@ function updateRustConfigControls(busy) {
           : '';
       $('model-note').textContent = note;
       if (note) {
-        node.title = note;
         node.setAttribute('aria-describedby', 'model-note');
       } else node.removeAttribute('aria-describedby');
-      control.title = node.title;
     }
-    if (id === 'effort-select') node.setAttribute('aria-label', node.title);
   }
+  syncConfigSummary();
   const context = rustConfigChoice('context-select');
   const confirmed = context?.choices.some((choice) => choice.value === context.config.currentValue)
     ? context.config.currentValue
@@ -2667,31 +2567,6 @@ function updateRustConfigControls(busy) {
   $('context-note').textContent = !S.active
     ? ''
     : `${T.contextRequested}: ${S.active.requestedContext ?? '未取得'} / ACP確認値: ${confirmed} / ${usage?.size ? `${T.contextMeasured}: ${number(usage.size)} tokens` : T.contextUnverified}${requestedFusion ? ` / Fusion CLI要求: ${fusion.tier ?? 'default'}（適用未確認）` : ''}${probe?.status === 'error' ? ' / CLI の Fusion 対応を確認できません' : ''}${rustConfigBarrier ? ' / 設定結果の反映待ち' : ''}`;
-}
-
-function renderFilters() {
-  const paths = [
-    ...new Set(
-      S.sessions
-        .filter((r) => !r.deleted)
-        .map((r) => r.cwd)
-        .filter(Boolean)
-    )
-  ].sort();
-  const previous = $('path-filter').value;
-  selectOptions(
-    $('path-filter'),
-    [{ value: '', name: T.allDirectories }, ...paths.map((p) => ({ value: p, name: p }))],
-    previous,
-    T.allDirectories
-  );
-  const branches = [...new Set(S.sessions.flatMap((r) => [r.branch, ...(r.branches ?? [])]).filter(Boolean))].sort();
-  selectOptions(
-    $('branch-filter'),
-    [{ value: '', name: T.allBranches }, ...branches.map((b) => ({ value: b, name: b }))],
-    $('branch-filter').value,
-    T.allBranches
-  );
 }
 
 function clearRustDiscovery(message = '') {
@@ -2715,7 +2590,7 @@ function rustDiscoveryTarget() {
     !active ||
     previewSession ||
     pending ||
-    floating !== 'history' ||
+    !$('history-tools-dialog').open ||
     !$('rust-discovery').open
   )
     return null;
@@ -2747,7 +2622,7 @@ function rustDiscoveryCurrent(scope) {
     S.connected &&
     !previewSession &&
     !pending &&
-    floating === 'history' &&
+    $('history-tools-dialog').open &&
     $('rust-discovery').open &&
     rustActiveGeneration === scope.generation &&
     active?.rowId === scope.rowId &&
@@ -2941,16 +2816,9 @@ async function importRustDiscovery(scope, generation, item, button) {
 
 async function renderHistory(generation) {
   const q = $('search').value;
-  const params = new URLSearchParams({
-    q,
-    cwd: $('path-filter').value,
-    branch: $('branch-filter').value,
-    body: $('search-body').checked ? '1' : '0',
-    archived: $('show-archived').checked ? '1' : '0'
-  });
   let result;
   try {
-    result = await searchRustHistory(q, params, generation);
+    result = await searchRustHistory(q, historyMode, generation);
   } catch (error) {
     if (generation !== searchGeneration) return;
     throw error;
@@ -2961,131 +2829,70 @@ async function renderHistory(generation) {
     ? document.activeElement.closest('.session-entry')?.querySelector('.session-row')?.dataset.sessionKey
     : null;
   const focusedAction = focused ? document.activeElement.dataset.sessionAction : null;
-  const focusedGroup = document.activeElement?.matches('.history-group > summary')
-    ? document.activeElement.parentElement.dataset.path
-    : null;
   const scrollTop = container.scrollTop;
-  const expanded = new Map([...container.querySelectorAll('details')].map((n) => [n.dataset.path, n.open]));
   container.replaceChildren();
-  const rows = result.sessions.filter((row) => {
-    const status = sessionStatus(row, S);
-    return (
-      historyStatus === 'all' || (historyStatus === 'attention' ? needsAttention(status) : status === historyStatus)
+  if (result.partial)
+    container.append(
+      el('p', 'search-note', '検索の制限や読み取れない記録により、一部の結果が含まれない場合があります。')
     );
-  });
-  $('session-count').textContent = String(rows.length);
-  $('search-note').hidden = !result.partial;
-  $('search-note').textContent = '検索の制限や読み取れない記録により、一部の結果が含まれない場合があります。';
-  const groups = new Map();
-  for (const row of rows) {
-    const directory = row.cwd ?? T.unknown;
-    if (!groups.has(directory)) groups.set(directory, new Map());
-    const branch = row.branch || T.noBranch;
-    const branches = groups.get(directory);
-    if (!branches.has(branch)) branches.set(branch, []);
-    branches.get(branch).push(row);
+  for (const row of result.sessions) {
+    const wrapper = el('div', 'session-entry');
+    const identity = sessionIdentity(row);
+    const button = el('button', `session-row${sessionIdentity(viewed()) === identity ? ' active' : ''}`);
+    button.dataset.sessionKey = identity;
+    const title = row.alias || row.title || row.sessionId;
+    button.setAttribute('aria-current', sessionIdentity(viewed()) === identity ? 'true' : 'false');
+    button.setAttribute('aria-description', statusText(sessionStatus(row, S)));
+    button.append(el('span', 'session-name', title));
+    button.disabled = !online;
+    button.addEventListener(
+      'click',
+      guard(() => (pending || !['idle', 'offline'].includes(S.phase) ? previewHistory(row) : resumeSession(row)))
+    );
+    // History management stays available via native context-menu gesture / Shift+F10.
+    button.addEventListener(
+      'contextmenu',
+      guard((event) => {
+        event.preventDefault();
+        openManage(row);
+      })
+    );
+    button.addEventListener(
+      'keydown',
+      guard((event) => {
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault();
+          openManage(row);
+        }
+      })
+    );
+    const manage = el('button', 'icon session-manage-trigger', '⋯');
+    manage.title = '会話を管理';
+    manage.type = 'button';
+    manage.dataset.sessionAction = 'manage';
+    manage.setAttribute('aria-label', `${title} の管理`);
+    manage.disabled = !online;
+    manage.addEventListener(
+      'click',
+      guard(() => openManage(row))
+    );
+    wrapper.append(button, manage);
+    container.append(wrapper);
   }
-  for (const [directory, branches] of groups) {
-    const group = el('details', 'history-group');
-    group.dataset.path = directory;
-    group.open = expanded.get(directory) ?? true;
-    const summary = el('summary');
-    summary.append(el('span', 'repo-name', shortPath(directory)), el('span', 'repo-path', directory));
-    summary.title = directory;
-    group.append(summary);
-    for (const [branch, rows] of branches) {
-      const branchHead = el('div', 'branch-heading');
-      branchHead.append(icon('branch'), el('span', '', branch));
-      group.append(branchHead);
-      for (const row of rows) {
-        const wrapper = el('div', 'session-entry');
-        const identity = sessionIdentity(row);
-        const button = el(
-          'button',
-          `session-row${sessionIdentity(viewed()) === identity ? ' active' : ''}${sessionIdentity(S.active) === identity && S.phase === 'running' ? ' executing' : ''}`
-        );
-        button.dataset.sessionKey = identity;
-        button.title = `${row.cwd}\n${(row.branches ?? [row.branch]).join(', ')}\n${row.sessionId}`;
-        button.setAttribute('aria-current', sessionIdentity(viewed()) === identity ? 'true' : 'false');
-        button.append(
-          el('span', 'session-name', row.alias || row.title || row.sessionId),
-          el('span', 'session-date', date(row.updatedAt))
-        );
-        const status = sessionStatus(row, S);
-        const badge = el('span', 'session-status');
-        badge.append(icon(statusIcon(status)), el('span', '', statusText(status)));
-        button.append(badge);
-        if (row.snippet && q.trim()) button.append(el('span', 'snippet', row.snippet));
-        button.disabled = !online;
-        button.addEventListener(
-          'click',
-          guard(() => (pending || !['idle', 'offline'].includes(S.phase) ? previewHistory(row) : resumeSession(row)))
-        );
-        // History management stays available via native context-menu gesture / Shift+F10.
-        button.addEventListener(
-          'contextmenu',
-          guard((event) => {
-            event.preventDefault();
-            openManage(row);
-          })
-        );
-        button.addEventListener(
-          'keydown',
-          guard((event) => {
-            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-              event.preventDefault();
-              openManage(row);
-            }
-          })
-        );
-        wrapper.append(button);
-        const history = el('button', 'subtle rust-preview-history', '履歴');
-        history.type = 'button';
-        history.dataset.sessionAction = 'history';
-        history.setAttribute('aria-label', `${row.alias || row.title || row.sessionId} の保存履歴を閲覧`);
-        history.title = '会話を再開せずに保存履歴を閲覧';
-        history.disabled = !online || identity === sessionIdentity(S.active);
-        history.addEventListener(
-          'click',
-          guard(() => previewHistory(row))
-        );
-        const manage = el('button', 'icon session-manage-trigger', '⋯');
-        manage.title = '会話を管理';
-        manage.type = 'button';
-        manage.dataset.sessionAction = 'manage';
-        manage.setAttribute('aria-label', `${row.alias || row.title || row.sessionId} の管理`);
-        manage.disabled = !online;
-        manage.addEventListener(
-          'click',
-          guard(() => openManage(row))
-        );
-        wrapper.append(history, manage);
-        group.append(wrapper);
-      }
-    }
-    container.append(group);
-  }
-  if (!groups.size) container.append(el('p', 'history-empty', T.noHistory));
+  if (!result.sessions.length) container.append(el('p', 'history-empty', T.noHistory));
   container.scrollTop = scrollTop;
-  if (focused || focusedGroup) {
-    const target = focused
-      ? [...container.querySelectorAll('.session-row')]
-          .find((node) => node.dataset.sessionKey === focused)
-          ?.parentElement.querySelector(focusedAction ? `[data-session-action="${focusedAction}"]` : '.session-row')
-      : [...container.querySelectorAll('.history-group')]
-          .find((node) => node.dataset.path === focusedGroup)
-          ?.querySelector('summary');
+  if (focused) {
+    const target = [...container.querySelectorAll('.session-row')]
+      .find((node) => node.dataset.sessionKey === focused)
+      ?.parentElement.querySelector(focusedAction ? `[data-session-action="${focusedAction}"]` : '.session-row');
     (target ?? $('search')).focus({ preventScroll: true });
   }
 }
 
-async function searchRustHistory(query, params, generation) {
+async function searchRustHistory(query, mode, generation) {
   const sessions = S.sessions;
-  const matchesFilters = (row) =>
-    !row.deleted &&
-    (params.get('archived') === '1' || !row.archived) &&
-    (!params.get('cwd') || row.cwd === params.get('cwd')) &&
-    (!params.get('branch') || row.branch === params.get('branch') || row.branches?.includes(params.get('branch')));
+  const archived = mode === 'archived';
+  const matchesFilters = (row) => !row.deleted && !!row.archived === archived;
   if (!query.trim()) return { sessions: sessions.filter(matchesFilters), partial: false };
   const controller = new AbortController();
   rustSearchController = controller;
@@ -3098,8 +2905,8 @@ async function searchRustHistory(query, params, generation) {
         '/api/history/search',
         {
           query,
-          includeBody: params.get('body') === '1',
-          includeArchived: params.get('archived') === '1',
+          includeBody: mode === 'body',
+          includeArchived: archived,
           before,
           limit: 50
         },
@@ -3114,7 +2921,7 @@ async function searchRustHistory(query, params, generation) {
           partial = true;
           continue;
         }
-        if (matchesFilters(row)) found.push({ ...row, snippet: hit.snippet });
+        if (matchesFilters(row)) found.push(row);
       }
       before = page.nextBefore;
       if (before === null) break;
@@ -3153,14 +2960,13 @@ function renderHeader() {
   const savedHeading = row ? findSessionForReference(S.sessions, row) : null;
   const heading = savedHeading && !savedHeading.deleted && savedHeading.cwd === row.cwd ? savedHeading : row;
   $('session-title').textContent = heading ? heading.alias || heading.title || T.newChat : 'チャット';
-  $('current-branch').textContent = row?.git?.branch ?? row?.branch ?? '';
-  $('current-branch').title = '会話の実行ブランチ';
+  $('session-title').title = $('session-title').textContent;
   $('connection-dot').classList.toggle('online', online && S.connected);
   $('connection-text').textContent =
     S.connected && online ? `ACP / ${S.agent?.version ?? 'connected'}` : 'ACP / offline';
   $('connect').title = S.active ? T.reconnect : T.connect;
   $('connect').setAttribute('aria-label', $('connect').title);
-  $('diff-toggle').classList.toggle('is-active', inspector === 'diff');
+  $('diff-toggle').classList.toggle('is-active', inspector);
   const active = S.active,
     requested = active?.yoloRequested;
   const unknown = active && typeof requested !== 'boolean';
@@ -3239,16 +3045,11 @@ function makeMessage(item) {
     );
     article.append(raw);
   } else {
-    const head = el('header', 'message-head');
-    const avatar = el('span', 'avatar');
-    avatar.append(icon(item.kind === 'user' ? 'terminal' : 'sparkles'));
-    head.append(
-      avatar,
-      el('span', 'message-author', T[item.kind] ?? item.kind),
-      el('time', 'message-time', date(item.at, true)),
-      button
-    );
-    article.append(head, el('div', 'message-body'));
+    const head = el('header', 'sr-only');
+    const author = T[kind] ?? kind;
+    head.append(el('span', '', author), ' ', el('time', '', date(item.at, true)));
+    button.setAttribute('aria-label', `${author}のメッセージをコピー`);
+    article.append(head, el('div', 'message-body'), button);
   }
   return article;
 }
@@ -3343,7 +3144,7 @@ function updateMessage(node, item) {
           );
         else body.append(el('pre', '', JSON.stringify(content, null, 2)));
       }
-      if (!body.childNodes.length) body.append(el('pre', '', toolStatusLabel(item) || 'pending'));
+      if (!body.childNodes.length) body.append(el('pre', '', toolStatusLabel(item) || '待機中'));
     }
   }
 }
@@ -3602,10 +3403,7 @@ function renderUsage() {
       ? usage.cost
       : null;
   const aic = cost?.currency === 'AIC' ? cost.amount : undefined;
-  $('aic-value').textContent = aic === undefined ? '--' : `${number(aic)} AIC`;
-  const miniAic = $('usage-aic-mini');
-  miniAic.parentElement.hidden = aic === undefined;
-  miniAic.textContent = aic === undefined ? '' : number(aic);
+  $('aic-value').textContent = aic === undefined ? '未取得' : `${number(aic)} AIC`;
   $('aic-source').textContent = cost
     ? `ACP usage_update: ${number(cost.amount)} ${cost.currency} / 手動取得は未対応`
     : '未取得 / ACP 通知を待機、手動取得は未対応';
@@ -3618,10 +3416,7 @@ function renderUsage() {
     usage.size > 0
       ? (usage.used / usage.size) * 100
       : null;
-  $('context-value').textContent = pct === null ? '--' : `${number(pct)}%`;
-  const miniContext = $('usage-context-mini');
-  miniContext.parentElement.hidden = pct === null;
-  miniContext.textContent = pct === null ? '' : `${number(pct)}%`;
+  $('context-value').textContent = pct === null ? '未取得' : `${number(pct)}%`;
   $('context-progress').value = Math.max(0, Math.min(100, pct ?? 0));
   $('context-progress').hidden = pct === null;
   $('context-detail').textContent =
@@ -3691,8 +3486,6 @@ function applyState(next, snapshot = false) {
     closeCommandMenu();
     $('commands').replaceChildren();
     invalidateDiff();
-    rustFileDirectory = '';
-    invalidateRustFiles();
   } else if (
     !$('commands').hidden &&
     JSON.stringify(previous.active?.commands ?? []) !== JSON.stringify(S.active?.commands ?? [])
@@ -3700,7 +3493,6 @@ function applyState(next, snapshot = false) {
     commandMenu();
   }
   renderHeader();
-  renderFilters();
   updateConfigControls();
   renderUsage();
   renderPermissions();
@@ -3711,13 +3503,8 @@ function applyState(next, snapshot = false) {
   scheduleHistory();
   if ($('manage-dialog').open) updateRustManageDelete();
   if (S.error && S.error !== previous.error) showError(new Error(S.error));
-  if (
-    inspector === 'diff' &&
-    !previewSession &&
-    (incarnationChanged || (previous.phase === 'running' && S.phase === 'idle'))
-  )
+  if (inspector && !previewSession && (incarnationChanged || (previous.phase === 'running' && S.phase === 'idle')))
     loadDiff().catch(showError);
-  if (inspector === 'files' && incarnationChanged) loadRustFiles().catch(showError);
   if (!workspaceShown && S.active) {
     workspaceShown = true;
     let preferred = true;
@@ -3726,7 +3513,7 @@ function applyState(next, snapshot = false) {
     } catch {
       /* Origin storage is optional. */
     }
-    if (preferred && matchMedia('(min-width: 1001px)').matches) showInspector('diff');
+    if (preferred && matchMedia('(min-width: 1001px)').matches) showInspector();
   }
   if (floating === 'palette') renderPalette();
   for (const waiter of [...rustStateWaiters]) waiter();
@@ -4065,16 +3852,9 @@ async function refreshRustLists(credential, current, initial) {
         : null;
     renderRustMediaCleanup();
   }
-  if (workspacesChanged) {
-    invalidateDiff();
-    invalidateRustFiles();
-  }
+  if (workspacesChanged) invalidateDiff();
   rustWorkspaces = workspaces;
   applyState({ ...S, sessions, workspaces: workspaces.map((row) => row.path) }, false);
-  if (workspacesChanged && inspector === 'files') {
-    rustFileDirectory = '';
-    loadRustFiles().catch(showError);
-  }
 }
 
 function rememberRustNotice(set, id) {
@@ -4114,7 +3894,7 @@ function scheduleRustDesktopNotice(notice, view) {
         error: T.notificationError
       }[latest.kind];
       try {
-        const desktop = new Notification(`acp-local-ide · ${label}`, {
+        const desktop = new Notification(`ACP Local IDE · ${label}`, {
           body: shortPath(row?.cwd),
           tag: `acp-local-ide:${notice.id}`,
           silent: !notificationSettings.sound
@@ -4253,6 +4033,7 @@ function newChat(preferredWorkspace = null) {
   $('rust-request-yolo').checked = false;
   $('rust-new-model').value = '';
   $('new-context').value = S.active?.requestedContext ?? 'inherit';
+  $('new-options').open = $('new-context').value !== 'inherit';
   openDialog('new-dialog');
 }
 
@@ -4287,8 +4068,6 @@ async function previewHistory(row, canDisplay = null) {
     };
     syncDraft();
     invalidateDiff();
-    invalidateRustFiles();
-    if (inspector === 'files') loadRustFiles().catch(showError);
     $('diff-note').textContent = '履歴を閲覧中';
     renderHeader();
     renderMessages();
@@ -4323,8 +4102,7 @@ function returnToLive() {
   renderPermissions();
   updateConfigControls();
   scheduleHistory();
-  if (inspector === 'diff') loadDiff().catch(showError);
-  if (inspector === 'files') loadRustFiles().catch(showError);
+  if (inspector) loadDiff().catch(showError);
   revealConversation();
 }
 // The user has chosen to open a conversation. Leave the read-only preview before sending
@@ -4344,8 +4122,7 @@ function leaveRustPreviewForOpen() {
   renderPermissions();
   updateConfigControls();
   scheduleHistory();
-  if (inspector === 'diff') loadDiff().catch(showError);
-  if (inspector === 'files') loadRustFiles().catch(showError);
+  if (inspector) loadDiff().catch(showError);
   revealConversation();
 }
 async function loadOlder() {
@@ -4914,7 +4691,7 @@ async function sendPrompt() {
     throw new Error('ファイル参照を付けたコマンドは実行できません。');
   }
   if (!attachments.length && text.trim() === '/diff') {
-    showInspector('diff');
+    showInspector();
     clearSubmittedDraft(submission);
     return;
   }
@@ -5057,7 +4834,7 @@ function commandMenu() {
     { name: 'diff', description: '作業ディレクトリの差分を表示' },
     { name: 'copy', description: '最後の回答をコピー' },
     { name: 'new', description: T.newChat },
-    { name: 'goal', description: 'Task FocusのGoalを取り込む' }
+    { name: 'goal', description: 'Task Focusの目標を取り込む' }
   ];
   if (S.agent?.name === 'Copilot')
     local.push({ name: 'question', input: true, description: '進める前に Copilot に確認質問を依頼する' });
@@ -5115,79 +4892,18 @@ function closeUsagePopover(restoreFocus = false) {
 function toggleUsagePopover() {
   toggleFloating('usage');
 }
-function showInspector(tab) {
-  if (tab !== 'diff' && tab !== 'files') return Promise.resolve();
-  invalidateDiff();
-  invalidateRustFiles();
-  inspector = tab;
+function showInspector() {
+  inspector = true;
   $('inspector').hidden = false;
   $('shell').classList.add('with-inspector');
-  $('diff-panel').hidden = tab !== 'diff';
-  $('refresh-diff').hidden = tab !== 'diff';
-  $('rust-files-refresh').hidden = tab !== 'files';
-  $('diff-toggle').classList.toggle('is-active', tab === 'diff');
-  $('diff-toggle').setAttribute('aria-expanded', String(tab === 'diff'));
-  $('rust-files-panel').hidden = tab !== 'files';
-  $('rust-files-toggle').classList.toggle('is-active', tab === 'files');
-  $('rust-files-toggle').setAttribute('aria-expanded', String(tab === 'files'));
-  $('inspector-heading').replaceChildren(
-    icon(tab === 'files' ? 'folder' : 'diff'),
-    el('span', '', tab === 'files' ? 'ファイル' : 'Git の差分')
-  );
+  $('diff-panel').hidden = false;
+  $('refresh-diff').hidden = false;
+  $('diff-toggle').classList.add('is-active');
+  $('diff-toggle').setAttribute('aria-expanded', 'true');
   syncPanels();
-  const task = tab === 'files' ? loadRustFiles() : loadDiff();
+  const task = loadDiff();
   task.catch(showError);
   return task;
-}
-
-function invalidateRustFiles() {
-  rustFilesGeneration++;
-  rustFilesView++;
-  rustFileReadGeneration++;
-  rustDraftListGeneration++;
-  rustDraftListBusy = false;
-  rustDraftListCursor = null;
-  rustDraftListCount = 0;
-  $('rust-drafts-list').replaceChildren();
-  $('rust-drafts-more').hidden = true;
-  $('rust-drafts-status').textContent = '';
-  clearRustFileSearch();
-  hideRustEditor();
-  $('rust-files-list').replaceChildren();
-  $('rust-files-notice').textContent = '';
-  $('rust-file-title').textContent = '';
-  $('rust-file-content').textContent = '';
-  $('rust-file-content').hidden = true;
-}
-
-function hideRustEditor() {
-  clearTimeout(rustEditorTimer);
-  rustEditorTimer = null;
-  rustEditor = null;
-  $('rust-file-editor').hidden = true;
-  $('rust-file-text').value = '';
-  $('rust-file-disk').textContent = '';
-  $('rust-file-disk').hidden = true;
-}
-
-function rustFileScope() {
-  if (!online || !S.active || previewSession) return null;
-  const target = rustActiveTarget(S.active),
-    identity = sessionIdentity(S.active),
-    cwd = S.active.cwd;
-  const workspace = rustWorkspaces.find((row) => row.path === cwd);
-  if (!workspace) return null;
-  const generation = rustActiveGeneration;
-  const current = () =>
-    online &&
-    inspector === 'files' &&
-    !previewSession &&
-    generation === rustActiveGeneration &&
-    sessionIdentity(S.active) === identity &&
-    S.active?.epoch === target.epoch &&
-    S.active?.cwd === cwd &&
-    rustWorkspaces.some((row) => row.id === workspace.id && row.path === cwd);
-  return { target, workspaceId: workspace.id, rowId: S.active.rowId, profileId: S.active.agentProfileId, current };
 }
 
 function saveRustReferences(next) {
@@ -5416,26 +5132,6 @@ function compareFileNames(a, b) {
   return left.length - right.length;
 }
 
-function clearRustFileSearch() {
-  rustFileSearchGeneration++;
-  const job = rustFileSearchJob;
-  rustFileSearchJob = null;
-  rustFileSearchCursor = null;
-  rustFileSearchCount = 0;
-  rustFileSearchPartial = false;
-  rustFileSearchSkipped = 0;
-  $('rust-file-search-results').replaceChildren();
-  $('rust-file-search-status').textContent = '';
-  $('rust-file-search-more').hidden = true;
-  $('rust-file-search-cancel').hidden = true;
-  if (job) {
-    job.controller.abort();
-    void api('/api/files/search/cancel', { target: job.scope.target, searchId: job.id }).catch((error) => {
-      showError(new Error(`検索の中止を確認できません: ${error.message}`));
-    });
-  }
-}
-
 function validRustRelativePath(path) {
   return (
     typeof path === 'string' &&
@@ -5443,590 +5139,6 @@ function validRustRelativePath(path) {
     !/[\\\0]/.test(path) &&
     !path.split('/').some((part) => !part || part === '.' || part === '..')
   );
-}
-
-function rustSearchPosition(value, mode) {
-  if (mode === 'name') {
-    if (!validRustRelativePath(value) || new TextEncoder().encode(value).length > 4096)
-      throw new Error('ファイル検索の続きを確認できません。');
-    return { path: value, line: null };
-  }
-  if (typeof value !== 'string' || new TextEncoder().encode(value).length > 32768)
-    throw new Error('ファイル検索の続きを確認できません。');
-  let cursor;
-  try {
-    cursor = JSON.parse(value);
-  } catch {
-    throw new Error('ファイル検索の続きを確認できません。');
-  }
-  if (
-    !cursor ||
-    typeof cursor !== 'object' ||
-    Array.isArray(cursor) ||
-    Object.keys(cursor).sort().join(',') !== 'fileVersion,line,path,queryHash,version' ||
-    cursor.version !== 1 ||
-    !validRustRelativePath(cursor.path) ||
-    new TextEncoder().encode(cursor.path).length > 4096 ||
-    typeof cursor.queryHash !== 'string' ||
-    !/^[a-f0-9]{64}$/.test(cursor.queryHash) ||
-    !(cursor.line === null
-      ? cursor.fileVersion === null
-      : Number.isSafeInteger(cursor.line) &&
-        cursor.line >= 1 &&
-        cursor.line <= 1024 * 1024 &&
-        typeof cursor.fileVersion === 'string' &&
-        /^[a-f0-9]{64}$/.test(cursor.fileVersion))
-  ) {
-    throw new Error('ファイル検索の続きを確認できません。');
-  }
-  return { path: cursor.path, line: cursor.line };
-}
-
-function compareRustSearchPositions(left, right) {
-  const path = compareFileNames(left.path, right.path);
-  if (path) return path;
-  if (left.line === right.line) return 0;
-  if (left.line === null) return 1;
-  if (right.line === null) return -1;
-  return left.line - right.line;
-}
-
-async function searchRustFiles(append) {
-  const scope = rustFileScope(),
-    query = $('rust-file-search-query').value,
-    mode = $('rust-file-search-mode').value;
-  if (!scope) throw new Error('接続中の会話と作業場所を確認してください。');
-  if (!query.trim() || new TextEncoder().encode(query).length > 256)
-    throw new Error('検索語は 256 バイト以内で入力してください。');
-  if (!['name', 'content'].includes(mode)) throw new Error('検索対象を確認してください。');
-  if (rustFileSearchJob || (append && rustFileSearchCursor === null)) return;
-  if (!append) clearRustFileSearch();
-  const generation = rustFileSearchGeneration,
-    after = append ? rustFileSearchCursor : null;
-  const job = { id: crypto.randomUUID(), scope, controller: new AbortController() };
-  rustFileSearchJob = job;
-  const current = () =>
-    rustFileSearchJob === job &&
-    generation === rustFileSearchGeneration &&
-    scope.current() &&
-    $('rust-file-search-query').value === query &&
-    $('rust-file-search-mode').value === mode;
-  $('rust-file-search-cancel').hidden = false;
-  $('rust-file-search-more').hidden = true;
-  $('rust-file-search-status').textContent = '検索中…';
-  try {
-    const page = await api(
-      '/api/files/search',
-      { target: scope.target, workspaceId: scope.workspaceId, searchId: job.id, query, mode, after, limit: 50 },
-      { signal: job.controller.signal }
-    );
-    if (!current()) return;
-    if (
-      !page ||
-      !Array.isArray(page.results) ||
-      page.results.length > 50 ||
-      !Number.isSafeInteger(page.examinedFiles) ||
-      page.examinedFiles < 0 ||
-      !Number.isSafeInteger(page.skippedFiles) ||
-      page.skippedFiles < 0 ||
-      typeof page.incomplete !== 'boolean' ||
-      !(page.nextAfter === null || typeof page.nextAfter === 'string')
-    ) {
-      throw new Error('ファイル検索の結果を確認できません。');
-    }
-    const afterPosition = after === null ? null : rustSearchPosition(after, mode);
-    let previous = afterPosition;
-    for (const result of page.results) {
-      if (
-        !result ||
-        !validRustRelativePath(result.path) ||
-        new TextEncoder().encode(result.path).length > 4096 ||
-        (mode === 'name'
-          ? result.line !== null || result.snippet !== null || result.fileVersion != null
-          : !Number.isSafeInteger(result.line) ||
-            result.line < 1 ||
-            result.line > 1024 * 1024 ||
-            typeof result.fileVersion !== 'string' ||
-            !/^[a-f0-9]{64}$/.test(result.fileVersion) ||
-            typeof result.snippet !== 'string' ||
-            result.snippet.length > 600)
-      ) {
-        throw new Error('ファイル検索の順序または内容を確認できません。');
-      }
-      const position = { path: result.path, line: result.line };
-      if (previous !== null && compareRustSearchPositions(previous, position) >= 0)
-        throw new Error('ファイル検索の順序または内容を確認できません。');
-      previous = position;
-    }
-    if (page.nextAfter !== null) {
-      const nextPosition = rustSearchPosition(page.nextAfter, mode);
-      if (
-        (afterPosition !== null && compareRustSearchPositions(afterPosition, nextPosition) >= 0) ||
-        (previous !== null && compareRustSearchPositions(previous, nextPosition) > 0)
-      ) {
-        throw new Error('ファイル検索の続きを確認できません。');
-      }
-    }
-    const nodes = document.createDocumentFragment();
-    for (const result of page.results) {
-      const path = visiblePermissionText(result.path).replace(/\n/g, '\\n').replace(/\t/g, '\\t');
-      const label = result.line === null ? path : `${path}:${result.line}\n${visiblePermissionText(result.snippet)}`;
-      const button = el('button', 'untracked-file', label);
-      button.type = 'button';
-      button.addEventListener('click', () => {
-        if (generation === rustFileSearchGeneration && scope.current())
-          void readRustFile(
-            scope,
-            result.path,
-            result.line === null
-              ? null
-              : {
-                  line: result.line,
-                  fileVersion: result.fileVersion,
-                  current: () => generation === rustFileSearchGeneration && scope.current() && button.isConnected,
-                  shouldFocus: () => document.activeElement === button
-                }
-          ).catch(showError);
-      });
-      nodes.append(button);
-    }
-    $('rust-file-search-results').append(nodes);
-    rustFileSearchCursor = page.nextAfter;
-    $('rust-file-search-more').hidden = page.nextAfter === null;
-    rustFileSearchCount += page.results.length;
-    rustFileSearchPartial ||= page.incomplete;
-    rustFileSearchSkipped += page.skippedFiles;
-    $('rust-file-search-status').textContent =
-      `${rustFileSearchCount} 件を表示。${rustFileSearchPartial ? '上限や読み取れない場所があり、検索は一部のみです。' : ''}${rustFileSearchSkipped ? ` 各ページで延べ ${rustFileSearchSkipped} 件を確認できませんでした。` : ''}`;
-  } catch (error) {
-    if (!current() || error.name === 'AbortError') return;
-    if (error.details?.kind === 'search_cursor_changed') rustFileSearchCursor = null;
-    $('rust-file-search-status').textContent = `検索結果を取得できません: ${error.message}`;
-    $('rust-file-search-more').hidden = rustFileSearchCursor === null;
-    throw error;
-  } finally {
-    if (rustFileSearchJob === job) {
-      rustFileSearchJob = null;
-      $('rust-file-search-cancel').hidden = true;
-    }
-  }
-}
-
-async function loadRustDrafts(append) {
-  const scope = rustFileScope();
-  if (!scope) throw new Error('接続中の会話と作業場所を確認してください。');
-  if (append && (rustDraftListBusy || rustDraftListCursor === null)) return;
-  if (!append) {
-    rustDraftListGeneration++;
-    rustDraftListBusy = false;
-    rustDraftListCursor = null;
-    rustDraftListCount = 0;
-    $('rust-drafts-list').replaceChildren();
-  }
-  const generation = rustDraftListGeneration,
-    after = append ? rustDraftListCursor : null;
-  const current = () => generation === rustDraftListGeneration && scope.current();
-  rustDraftListBusy = true;
-  $('rust-drafts-more').hidden = true;
-  $('rust-drafts-status').textContent = '保存済み下書きを読み込み中…';
-  try {
-    const page = await api('/api/drafts/list', {
-      target: scope.target,
-      workspaceId: scope.workspaceId,
-      after,
-      limit: 100
-    });
-    if (!current()) return;
-    if (
-      !page ||
-      !Array.isArray(page.entries) ||
-      page.entries.length > 100 ||
-      !(page.nextAfter === null || validRustRelativePath(page.nextAfter))
-    )
-      throw new Error('下書き一覧を確認できません。');
-    let previous = after;
-    for (const entry of page.entries) {
-      if (
-        !entry ||
-        !validRustRelativePath(entry.path) ||
-        new TextEncoder().encode(entry.path).length > 4096 ||
-        !Number.isSafeInteger(entry.revision) ||
-        entry.revision < 1 ||
-        (previous !== null && compareFileNames(previous, entry.path) >= 0)
-      )
-        throw new Error('下書き一覧の順序または内容を確認できません。');
-      previous = entry.path;
-    }
-    if (page.nextAfter !== null && (!page.entries.length || page.nextAfter !== previous))
-      throw new Error('下書き一覧の続きを確認できません。');
-    const nodes = document.createDocumentFragment();
-    for (const entry of page.entries) {
-      const button = el('button', 'untracked-file', entry.path);
-      button.type = 'button';
-      button.addEventListener('click', () => {
-        if (current()) void readRustFile(scope, entry.path).catch(showError);
-      });
-      nodes.append(button);
-    }
-    $('rust-drafts-list').append(nodes);
-    rustDraftListCursor = page.nextAfter;
-    rustDraftListCount += page.entries.length;
-    $('rust-drafts-more').hidden = page.nextAfter === null;
-    $('rust-drafts-status').textContent =
-      `${rustDraftListCount} 件を表示${page.nextAfter === null ? '。' : '（続きがあります）。'} 一覧は更新時点の内容です。`;
-  } catch (error) {
-    if (!current()) return;
-    $('rust-drafts-status').textContent = `下書き一覧を取得できません: ${error.message}`;
-    $('rust-drafts-more').hidden = rustDraftListCursor === null;
-    throw error;
-  } finally {
-    if (current()) rustDraftListBusy = false;
-  }
-}
-
-async function loadRustFiles(after = null) {
-  if (after === null) invalidateRustFiles();
-  const request = ++rustFilesGeneration,
-    view = rustFilesView,
-    directory = rustFileDirectory,
-    scope = rustFileScope();
-  $('rust-files-path').textContent = directory || '/';
-  $('rust-files-parent').disabled = !directory || !scope;
-  if (!scope) {
-    $('rust-files-notice').textContent = previewSession
-      ? '履歴を閲覧中はファイルを操作できません。'
-      : '接続中の会話と作業場所を確認してください。';
-    return;
-  }
-  const viewCurrent = () => view === rustFilesView && directory === rustFileDirectory && scope.current();
-  const current = () => request === rustFilesGeneration && viewCurrent();
-  $('rust-files-notice').textContent = 'ファイル一覧を読み込み中…';
-  let page;
-  try {
-    page = await api('/api/files/list', {
-      target: scope.target,
-      workspaceId: scope.workspaceId,
-      path: directory,
-      after,
-      limit: 100
-    });
-  } catch (error) {
-    if (!current()) return;
-    $('rust-files-notice').textContent = `一覧を取得できません: ${error.message}`;
-    throw error;
-  }
-  if (!current()) return;
-  try {
-    if (
-      !page ||
-      !Array.isArray(page.entries) ||
-      page.entries.length > 100 ||
-      !Number.isSafeInteger(page.unsupportedNames) ||
-      page.unsupportedNames < 0 ||
-      !(page.nextAfter === null || typeof page.nextAfter === 'string')
-    )
-      throw new Error('ファイル一覧を確認できません。');
-    let previous = after;
-    for (const entry of page.entries) {
-      if (
-        !entry ||
-        typeof entry.name !== 'string' ||
-        !entry.name ||
-        entry.name === '.' ||
-        entry.name === '..' ||
-        /[\/\0]/.test(entry.name) ||
-        !['file', 'directory', 'link', 'unsupported', 'unavailable'].includes(entry.kind) ||
-        (previous !== null && compareFileNames(previous, entry.name) >= 0)
-      )
-        throw new Error('ファイル一覧の順序または名前を確認できません。');
-      previous = entry.name;
-    }
-    if (page.nextAfter !== null && (!page.entries.length || page.nextAfter !== previous))
-      throw new Error('ファイル一覧の続きを確認できません。');
-  } catch (error) {
-    $('rust-files-notice').textContent = error.message;
-    throw error;
-  }
-  $('rust-files-list').querySelector('[data-more]')?.remove();
-  for (const entry of page.entries) {
-    const button = el(
-      'button',
-      'untracked-file',
-      `${entry.kind === 'directory' ? '▸ ' : entry.kind === 'file' ? '' : '— '}${entry.name}`
-    );
-    button.type = 'button';
-    button.disabled = !['file', 'directory'].includes(entry.kind);
-    const path = directory ? `${directory}/${entry.name}` : entry.name;
-    button.addEventListener('click', () => {
-      if (!viewCurrent()) return;
-      if (entry.kind === 'directory') {
-        rustFileDirectory = path;
-        void loadRustFiles().catch(showError);
-      } else void readRustFile(scope, path).catch(showError);
-    });
-    $('rust-files-list').append(button);
-  }
-  if (page.nextAfter !== null) {
-    const more = el('button', 'subtle', 'さらに表示');
-    more.type = 'button';
-    more.dataset.more = 'true';
-    more.addEventListener('click', () => {
-      if (!viewCurrent() || more.disabled) return;
-      more.disabled = true;
-      void loadRustFiles(page.nextAfter).catch((error) => {
-        if (more.isConnected) more.disabled = false;
-        showError(error);
-      });
-    });
-    $('rust-files-list').append(more);
-  }
-  $('rust-files-notice').textContent = page.unsupportedNames
-    ? `表示できないファイル名: ${page.unsupportedNames} 件`
-    : '';
-}
-
-async function readRustFile(scope, path, searchLocation = null) {
-  const request = ++rustFileReadGeneration,
-    directory = rustFileDirectory;
-  const current = () =>
-    request === rustFileReadGeneration &&
-    directory === rustFileDirectory &&
-    scope.current() &&
-    (!searchLocation || searchLocation.current());
-  hideRustEditor();
-  $('rust-file-title').textContent = `${path} を読み込み中…`;
-  $('rust-file-content').hidden = true;
-  $('rust-file-content').textContent = '';
-  const key = `acp-local-ide-existing-file:${JSON.stringify([scope.profileId, scope.rowId, scope.target.sessionId, scope.workspaceId, path])}`;
-  const body = { target: scope.target, workspaceId: scope.workspaceId, path };
-  let file, saved;
-  try {
-    const pending = [rustEditorWrites.get(key), rustEditorOperations.get(key)].filter(Boolean);
-    if (pending.length) await Promise.allSettled(pending);
-    if (!current()) return;
-    const [fileResult, draftResult] = await Promise.allSettled([
-      api('/api/files/read', body),
-      api('/api/drafts/read', body)
-    ]);
-    if (!current()) return;
-    if (fileResult.status === 'rejected') {
-      showUnavailableRustFile(scope, path, key, fileResult.reason, draftResult);
-      return;
-    }
-    if (draftResult.status === 'rejected') throw draftResult.reason;
-    file = fileResult.value;
-    saved = draftResult.value;
-  } catch (error) {
-    if (!current()) return;
-    $('rust-file-title').textContent = `${path} を読み取れません: ${error.message}`;
-    throw error;
-  }
-  if (!current()) return;
-  let draft;
-  try {
-    validateRustFile(file);
-    draft = validateRustFileDraft(saved?.draft, scope, path);
-  } catch (error) {
-    $('rust-file-title').textContent = `${path} を確認できません: ${error.message}`;
-    throw error;
-  }
-  $('rust-file-title').textContent = path;
-  $('rust-file-content').textContent = file.text;
-  $('rust-file-content').hidden = false;
-  const mixedLineEndings = file.text.includes('\r') && /[\r\n]/.test(file.text.replaceAll('\r\n', ''));
-  const originalText = file.text.replaceAll('\r\n', '\n');
-  const item = {
-    scope,
-    path,
-    key,
-    body,
-    text: draft?.text ?? originalText,
-    persistedText: draft?.text ?? originalText,
-    baseVersion: draft ? draft.baseVersion : file.version,
-    revision: draft?.revision ?? null,
-    blocked: false,
-    busy: false,
-    recovery: null,
-    reviewed: null,
-    backupFailed: false,
-    writing: null
-  };
-  let backup = null;
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (raw !== null) {
-      const value = JSON.parse(raw);
-      if (!validRustFileBackup(value)) throw new Error('invalid backup');
-      backup = value;
-    }
-  } catch {
-    item.blocked = true;
-    item.recovery = { invalid: true };
-  }
-  const memory = rustEditorMemory.get(key);
-  if (memory) backup = { text: memory.text, baseVersion: memory.baseVersion, revision: memory.revision };
-  if (backup && (backup.text !== item.text || backup.baseVersion !== item.baseVersion)) {
-    item.recovery = backup;
-    item.blocked = true;
-  }
-  if (mixedLineEndings || item.text.includes('\r') || backup?.text.includes('\r')) {
-    $('rust-file-title').textContent = `${path} — 混在した改行コードを安全に編集できないため閲覧専用です。`;
-    if (searchLocation) $('rust-file-title').textContent += ' 検索結果の行へは移動していません。';
-    return;
-  }
-  rustEditor = item;
-  $('rust-file-content').hidden = true;
-  $('rust-file-editor').hidden = false;
-  $('rust-file-text').value = item.recovery && !item.recovery.invalid ? item.recovery.text : item.text;
-  if (draft && draft.baseVersion !== file.version) showRustDiskReview(item, file);
-  renderRustEditor(
-    item,
-    item.recovery
-      ? 'このタブに未保存内容があります。復元前に保存済み下書きを確認してください。'
-      : item.reviewed
-        ? 'ディスク版が下書きの基準から変わっています。内容を確認してください。'
-        : '下書き'
-  );
-  if (searchLocation && current()) {
-    const position = searchLineOffset({
-      diskText: file.text,
-      displayedText: $('rust-file-text').value,
-      actualVersion: file.version,
-      expectedVersion: searchLocation.fileVersion,
-      line: searchLocation.line
-    });
-    if (position.status === 'ready' && !item.blocked && !item.reviewed) {
-      positionSearchLine($('rust-file-text'), searchLocation.line, position.offset, searchLocation.shouldFocus());
-      $('rust-file-status').textContent = `検索結果の ${searchLocation.line} 行目にカーソルを移しました。`;
-    } else {
-      $('rust-file-status').textContent +=
-        position.status === 'changed'
-          ? ' 検索後にファイルが変わったため行へ移動していません。再検索してください。'
-          : ' 検索結果は保存済みファイルの行です。下書きの確認が必要なため行へ移動していません。';
-    }
-  }
-}
-
-async function rustFileState(body) {
-  const result = await api('/api/files/state', body);
-  if (!result || !['missing', 'regular', 'unsupported'].includes(result.state)) {
-    throw new Error('作成先の状態を確認できません。');
-  }
-  return result.state;
-}
-
-async function createRustFileDraft(scope, path) {
-  const request = ++rustFileReadGeneration,
-    directory = rustFileDirectory;
-  const current = () => request === rustFileReadGeneration && directory === rustFileDirectory && scope.current();
-  hideRustEditor();
-  $('rust-file-title').textContent = `${path} の作成先を確認中…`;
-  $('rust-file-content').hidden = true;
-  $('rust-file-content').textContent = '';
-  const key = `acp-local-ide-existing-file:${JSON.stringify([scope.profileId, scope.rowId, scope.target.sessionId, scope.workspaceId, path])}`;
-  const body = { target: scope.target, workspaceId: scope.workspaceId, path };
-  const pending = [rustEditorWrites.get(key), rustEditorOperations.get(key)].filter(Boolean);
-  if (pending.length) await Promise.allSettled(pending);
-  if (!current()) return;
-  let state, draft;
-  try {
-    const [fileState, saved] = await Promise.all([rustFileState(body), api('/api/drafts/read', body)]);
-    if (!current()) return;
-    state = fileState;
-    draft = validateRustFileDraft(saved?.draft, scope, path);
-    if (state !== 'missing') throw new Error('同じ名前のファイルまたは項目が既に存在します。上書きしません。');
-    if (draft && draft.baseVersion !== null)
-      throw new Error('既存ファイルを基準にした下書きがあります。パスで確認してください。');
-  } catch (error) {
-    if (!current()) return;
-    $('rust-file-title').textContent = `${path} を新規作成できません: ${error.message}`;
-    throw error;
-  }
-  const item = {
-    scope,
-    path,
-    key,
-    body,
-    text: draft?.text ?? '',
-    persistedText: draft?.text ?? null,
-    baseVersion: null,
-    revision: draft?.revision ?? null,
-    blocked: false,
-    busy: false,
-    recovery: null,
-    reviewed: null,
-    backupFailed: false,
-    writing: null
-  };
-  let backup = null;
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (raw !== null) {
-      backup = JSON.parse(raw);
-      if (!validRustFileBackup(backup)) throw new Error('invalid backup');
-    }
-  } catch {
-    item.blocked = true;
-    item.recovery = { invalid: true };
-  }
-  const memory = rustEditorMemory.get(key);
-  if (memory) backup = { text: memory.text, baseVersion: memory.baseVersion, revision: memory.revision };
-  if (backup && (backup.text !== item.text || backup.baseVersion !== item.baseVersion)) {
-    item.recovery = backup;
-    item.blocked = true;
-  }
-  if (item.text.includes('\r') || backup?.text.includes('\r')) {
-    $('rust-file-title').textContent = `${path} — 改行コードを安全に編集できません。パスで下書きを確認してください。`;
-    return;
-  }
-  rustEditor = item;
-  $('rust-file-title').textContent = `${path} — 新規ファイル`;
-  $('rust-file-editor').hidden = false;
-  $('rust-file-text').value = item.recovery && !item.recovery.invalid ? item.recovery.text : item.text;
-  renderRustEditor(
-    item,
-    item.recovery ? 'このタブに未保存内容があります。復元前に保存済み下書きを確認してください。' : '下書き'
-  );
-  if (!draft && !item.blocked) {
-    item.busy = true;
-    renderRustEditor(item);
-    try {
-      backupRustEditor(item);
-      await flushRustEditor(item);
-    } finally {
-      item.busy = false;
-      renderRustEditor(item);
-    }
-  }
-}
-
-function showUnavailableRustFile(scope, path, key, error, draftResult) {
-  $('rust-file-title').textContent = `${path} を読み取れません: ${error.message}。下書きは閲覧とコピーのみ可能です。`;
-  const sections = [];
-  if (draftResult.status === 'rejected') {
-    sections.push(`保存済み下書きを取得できません: ${draftResult.reason.message}`);
-  } else {
-    try {
-      const draft = validateRustFileDraft(draftResult.value?.draft, scope, path);
-      sections.push(draft ? `保存済み下書き:\n${draft.text}` : '保存済み下書きはありません。');
-    } catch (draftError) {
-      sections.push(`保存済み下書きを確認できません: ${draftError.message}`);
-    }
-  }
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (raw !== null) {
-      const backup = JSON.parse(raw);
-      if (!validRustFileBackup(backup)) throw new Error('形式が不正です');
-      sections.push(`このタブの一時コピー:\n${backup.text}`);
-    }
-  } catch (backupError) {
-    sections.push(`このタブの一時コピーを確認できません: ${backupError.message}。コピーは削除していません。`);
-  }
-  const memory = rustEditorMemory.get(key);
-  if (memory) sections.push(`このタブのメモリー内の内容:\n${memory.text}`);
-  $('rust-file-content').textContent = sections.join('\n\n');
-  $('rust-file-content').hidden = false;
 }
 
 function validateRustFile(file) {
@@ -6042,454 +5154,6 @@ function validateRustFile(file) {
     throw new Error('ファイルの内容を確認できません。');
   }
   return file;
-}
-
-function validateRustFileDraft(draft, scope, path) {
-  if (draft === null) return null;
-  if (
-    !draft ||
-    draft.sessionId !== scope.rowId ||
-    draft.workspaceId !== scope.workspaceId ||
-    draft.relativePath !== path ||
-    typeof draft.text !== 'string' ||
-    !(draft.baseVersion === null || /^[a-f0-9]{64}$/.test(draft.baseVersion)) ||
-    !Number.isSafeInteger(draft.revision) ||
-    draft.revision < 1
-  )
-    throw new Error('保存済み下書きを確認できません。');
-  return draft;
-}
-
-function validRustFileBackup(value) {
-  return (
-    !!value &&
-    typeof value.text === 'string' &&
-    (value.baseVersion === null || /^[a-f0-9]{64}$/.test(value.baseVersion)) &&
-    (value.revision === null || (Number.isSafeInteger(value.revision) && value.revision > 0))
-  );
-}
-
-function rustEditorCurrent(item) {
-  return rustEditor === item && item.scope.current();
-}
-function renderRustEditor(item, message) {
-  if (!rustEditorCurrent(item)) return;
-  if (message !== undefined) $('rust-file-status').textContent = message;
-  $('rust-file-text').readOnly = item.blocked || item.busy;
-  $('rust-file-save').disabled = item.blocked || item.busy || !!item.reviewed;
-  $('rust-file-review').disabled = item.busy;
-  $('rust-file-rebase').hidden = !item.reviewed;
-  $('rust-file-rebase').disabled = item.blocked || item.busy;
-  $('rust-file-recover').hidden = !item.recovery;
-  $('rust-file-recover').disabled = item.busy;
-  $('rust-file-recover').textContent = item.recovery?.invalid
-    ? '読めないタブの一時コピーを破棄'
-    : item.recoveryReviewed
-      ? '確認してタブの内容を復元'
-      : 'タブの内容の復元を確認';
-  $('rust-file-delete').disabled = item.blocked || item.busy;
-}
-
-function backupRustEditor(item) {
-  rustEditorMemory.set(item.key, item);
-  try {
-    sessionStorage.setItem(
-      item.key,
-      JSON.stringify({ text: item.text, revision: item.revision, baseVersion: item.baseVersion })
-    );
-    item.backupFailed = false;
-  } catch {
-    item.backupFailed = true;
-    item.blocked = true;
-    item.recovery = { text: item.text, revision: item.revision, baseVersion: item.baseVersion };
-    renderRustEditor(item, 'タブの一時保存に失敗しました。内容はこの画面に残っています。コピーして保護してください。');
-    throw new Error('ファイル下書きのタブ内保存に失敗しました。');
-  }
-}
-
-function rustFileEdited() {
-  const item = rustEditor;
-  if (!item || item.blocked || item.busy || !rustEditorCurrent(item)) return;
-  item.text = $('rust-file-text').value;
-  try {
-    backupRustEditor(item);
-  } catch (error) {
-    showError(error);
-    return;
-  }
-  renderRustEditor(item, '未保存の変更があります。下書きを保存します…');
-  clearTimeout(rustEditorTimer);
-  rustEditorTimer = setTimeout(() => {
-    void flushRustEditor(item).catch(showError);
-  }, 400);
-}
-
-async function flushRustEditor(item) {
-  clearTimeout(rustEditorTimer);
-  rustEditorTimer = null;
-  if (!rustEditorCurrent(item) || item.blocked) throw new Error('下書きの対象または復元状態を確認してください。');
-  if (item.writing) {
-    await item.writing;
-    return flushRustEditor(item);
-  }
-  if (item.persistedText === item.text) {
-    try {
-      sessionStorage.removeItem(item.key);
-      rustEditorMemory.delete(item.key);
-      item.backupFailed = false;
-    } catch {
-      item.backupFailed = true;
-      throw new Error('タブ内の一時コピーを消せませんでした。');
-    }
-    return;
-  }
-  const text = item.text,
-    revision = item.revision,
-    baseVersion = item.baseVersion;
-  const operation = (async () => {
-    try {
-      const result = validateRustFileDraft(
-        await api('/api/drafts/write', { ...item.body, text, baseVersion, expectedRevision: revision }),
-        item.scope,
-        item.path
-      );
-      if (
-        !result ||
-        result.text !== text ||
-        result.baseVersion !== baseVersion ||
-        result.revision !== (revision ?? 0) + 1
-      )
-        throw new Error('下書きの保存結果を確認できません。');
-      item.revision = result.revision;
-      item.persistedText = text;
-      let cleanupFailed = false;
-      if (item.text === text) {
-        try {
-          sessionStorage.removeItem(item.key);
-          rustEditorMemory.delete(item.key);
-          item.backupFailed = false;
-        } catch {
-          item.backupFailed = true;
-          cleanupFailed = true;
-        }
-      } else backupRustEditor(item);
-      renderRustEditor(
-        item,
-        cleanupFailed
-          ? '下書きは保存されましたが、タブ内の一時コピーを消せませんでした。'
-          : item.text === text
-            ? '下書きを保存しました。'
-            : '新しい変更を保存します…'
-      );
-    } catch (error) {
-      item.blocked = true;
-      item.recovery = { text: item.text, baseVersion: item.baseVersion, revision: item.revision };
-      rustEditorMemory.set(item.key, item);
-      renderRustEditor(item, '下書きの競合または保存結果が未確認です。タブの内容を保持し、復元前に確認してください。');
-      throw error;
-    }
-  })();
-  item.writing = operation;
-  rustEditorWrites.set(item.key, operation);
-  try {
-    await operation;
-  } finally {
-    item.writing = null;
-    if (rustEditorWrites.get(item.key) === operation) rustEditorWrites.delete(item.key);
-  }
-  if (rustEditorCurrent(item) && item.text !== item.persistedText) await flushRustEditor(item);
-}
-
-function showRustDiskReview(item, file) {
-  item.reviewed = { version: file.version, text: file.text };
-  if (!rustEditorCurrent(item)) return;
-  $('rust-file-disk').textContent = file.text;
-  $('rust-file-disk').hidden = false;
-  renderRustEditor(item, 'ディスク版を表示しています。下書きと異なる場合は確認してから適用してください。');
-}
-
-async function reviewRustFile() {
-  const item = rustEditor;
-  if (!item || item.busy || !rustEditorCurrent(item)) return;
-  item.busy = true;
-  renderRustEditor(item);
-  try {
-    if (item.baseVersion === null && (await rustFileState(item.body)) === 'missing') {
-      if (!rustEditorCurrent(item)) return;
-      item.reviewed = null;
-      $('rust-file-disk').hidden = true;
-      renderRustEditor(item, 'ファイルはまだ存在しません。');
-      return;
-    }
-    const file = validateRustFile(await api('/api/files/read', item.body));
-    if (rustEditorCurrent(item)) showRustDiskReview(item, file);
-  } finally {
-    item.busy = false;
-    renderRustEditor(item);
-  }
-}
-
-async function rebaseRustFile() {
-  const item = rustEditor,
-    reviewed = item?.reviewed;
-  if (!item || !reviewed || item.blocked || item.busy || !rustEditorCurrent(item)) return;
-  if (!confirm('表示したディスク版に現在の下書き全体を適用する準備をします。ファイルへの保存は別操作です。続けますか?'))
-    return;
-  if (!rustEditorCurrent(item) || item.reviewed !== reviewed) return;
-  item.busy = true;
-  renderRustEditor(item);
-  try {
-    await flushRustEditor(item);
-    if (!rustEditorCurrent(item)) return;
-    const file = validateRustFile(await api('/api/files/read', item.body));
-    if (!rustEditorCurrent(item)) return;
-    if (file.version !== reviewed.version) {
-      showRustDiskReview(item, file);
-      throw new Error('確認後にディスク版が変更されました。もう一度確認してください。');
-    }
-    backupRustEditor(item);
-    const revision = item.revision,
-      text = item.text;
-    let result;
-    try {
-      result = validateRustFileDraft(
-        await api('/api/drafts/write', { ...item.body, text, baseVersion: file.version, expectedRevision: revision }),
-        item.scope,
-        item.path
-      );
-      if (
-        !result ||
-        result.text !== text ||
-        result.baseVersion !== file.version ||
-        result.revision !== (revision ?? 0) + 1
-      )
-        throw new Error('下書きの更新結果を確認できません。');
-    } catch (error) {
-      item.blocked = true;
-      item.recovery = { text, baseVersion: item.baseVersion, revision };
-      renderRustEditor(item, '下書きの更新結果は未確認です。保存済み下書きを確認してください。');
-      throw error;
-    }
-    if (!rustEditorCurrent(item)) return;
-    item.revision = result.revision;
-    item.baseVersion = result.baseVersion;
-    item.persistedText = text;
-    try {
-      sessionStorage.removeItem(item.key);
-      rustEditorMemory.delete(item.key);
-    } catch {
-      item.backupFailed = true;
-      throw new Error('下書きは更新されましたが、タブ内の一時コピーを消せませんでした。');
-    }
-    item.reviewed = null;
-    if (rustEditorCurrent(item)) {
-      $('rust-file-disk').hidden = true;
-      $('rust-file-disk').textContent = '';
-      renderRustEditor(
-        item,
-        '確認したディスク版に下書きを適用する準備ができました。ファイルはまだ変更されていません。'
-      );
-    }
-  } finally {
-    item.busy = false;
-    renderRustEditor(item);
-  }
-}
-
-async function saveRustFile() {
-  const item = rustEditor;
-  if (!item || item.blocked || item.busy || item.reviewed || !rustEditorCurrent(item)) return;
-  item.busy = true;
-  renderRustEditor(item);
-  try {
-    await flushRustEditor(item);
-    if (!rustEditorCurrent(item)) return;
-    if (item.revision === null) {
-      renderRustEditor(item, '保存する変更はありません。');
-      return;
-    }
-    const text = item.text,
-      revision = item.revision;
-    backupRustEditor(item);
-    let file;
-    try {
-      file = validateRustFile(await api('/api/files/save', { ...item.body, revision }));
-    } catch (error) {
-      item.blocked = true;
-      item.recovery = { text, baseVersion: item.baseVersion, revision };
-      renderRustEditor(
-        item,
-        'ファイルへの保存結果は未確認です。自動再試行せず、ディスク版と下書きを確認してください。'
-      );
-      throw error;
-    }
-    if (!rustEditorCurrent(item)) return;
-    const expected = text.replaceAll('\r\n', '\n');
-    const actual = file.text.replaceAll('\r\n', '\n');
-    if (actual !== expected && !(file.hasBom && actual === `\uFEFF${expected}`)) {
-      item.blocked = true;
-      item.recovery = { text, baseVersion: item.baseVersion, revision };
-      showRustDiskReview(item, file);
-      throw new Error('保存後のファイル内容が下書きと一致しません。ディスク版を確認してください。');
-    }
-    let draft;
-    try {
-      draft = validateRustFileDraft(
-        await api('/api/drafts/write', { ...item.body, text, baseVersion: file.version, expectedRevision: revision }),
-        item.scope,
-        item.path
-      );
-      if (!draft || draft.text !== text || draft.baseVersion !== file.version || draft.revision !== revision + 1)
-        throw new Error('保存後の下書き状態を確認できません。');
-    } catch (error) {
-      item.blocked = true;
-      item.recovery = { text, baseVersion: item.baseVersion, revision };
-      renderRustEditor(item, 'ファイルは保存されましたが、下書きの更新結果は未確認です。両方を確認してください。');
-      throw error;
-    }
-    if (!rustEditorCurrent(item)) return;
-    item.revision = draft.revision;
-    item.baseVersion = file.version;
-    item.persistedText = text;
-    try {
-      sessionStorage.removeItem(item.key);
-      rustEditorMemory.delete(item.key);
-    } catch {
-      item.backupFailed = true;
-      throw new Error('ファイルは保存されましたが、タブ内の一時コピーを消せませんでした。');
-    }
-    renderRustEditor(item, 'ファイルを保存しました。下書きも保持しています。');
-  } finally {
-    item.busy = false;
-    renderRustEditor(item);
-  }
-}
-
-async function recoverRustFile() {
-  const item = rustEditor,
-    recovery = item?.recovery;
-  if (!item || !recovery || item.busy || !rustEditorCurrent(item)) return;
-  if (recovery.invalid) {
-    if (!confirm('読み取れないこのタブの一時コピーを破棄しますか? 保存済みの下書きとファイルは残ります。')) return;
-    if (!rustEditorCurrent(item) || item.recovery !== recovery) return;
-    try {
-      sessionStorage.removeItem(item.key);
-    } catch {
-      throw new Error('タブ内の一時コピーを破棄できません。');
-    }
-    const memory = rustEditorMemory.get(item.key);
-    item.recovery = memory ? { text: memory.text, baseVersion: memory.baseVersion, revision: memory.revision } : null;
-    item.blocked = !!item.recovery;
-    renderRustEditor(
-      item,
-      item.recovery ? 'メモリー内の内容を復元する前に確認してください。' : 'タブの一時コピーを破棄しました。'
-    );
-    return;
-  }
-  item.busy = true;
-  renderRustEditor(item);
-  try {
-    const latest = validateRustFileDraft((await api('/api/drafts/read', item.body))?.draft, item.scope, item.path);
-    if (!rustEditorCurrent(item) || item.recovery !== recovery) return;
-    if (!item.recoveryReviewed) {
-      item.recoveryReviewed = latest ?? { missing: true };
-      $('rust-file-disk').textContent = latest ? `保存済み下書き:\n${latest.text}` : '保存済み下書きはありません。';
-      $('rust-file-disk').hidden = false;
-      renderRustEditor(item, '保存済み下書きを表示しました。置き換える内容を確認してから復元してください。');
-      return;
-    }
-    const reviewed = item.recoveryReviewed;
-    const same = latest
-      ? !reviewed.missing &&
-        latest.revision === reviewed.revision &&
-        latest.text === reviewed.text &&
-        latest.baseVersion === reviewed.baseVersion
-      : !!reviewed.missing;
-    if (!same) {
-      item.recoveryReviewed = null;
-      throw new Error('保存済み下書きが変更されました。もう一度確認してください。');
-    }
-    if (!confirm('表示した保存済み下書きをこのタブの内容で置き換えますか? ファイルは変更しません。')) return;
-    if (!rustEditorCurrent(item) || item.recovery !== recovery) return;
-    item.text = recovery.text;
-    item.baseVersion = recovery.baseVersion;
-    item.revision = latest?.revision ?? null;
-    item.persistedText = latest && latest.baseVersion === recovery.baseVersion ? latest.text : null;
-    item.blocked = false;
-    item.recovery = null;
-    item.recoveryReviewed = null;
-    $('rust-file-text').value = item.text;
-    backupRustEditor(item);
-    await flushRustEditor(item);
-    if (!rustEditorCurrent(item)) return;
-    if (item.baseVersion === null && (await rustFileState(item.body)) === 'missing') {
-      if (!rustEditorCurrent(item)) return;
-      item.reviewed = null;
-      $('rust-file-disk').hidden = true;
-      renderRustEditor(item, 'タブの内容を新規ファイルの下書きに復元しました。');
-      return;
-    }
-    const file = validateRustFile(await api('/api/files/read', item.body));
-    if (!rustEditorCurrent(item)) return;
-    if (file.version !== item.baseVersion) showRustDiskReview(item, file);
-    else {
-      item.reviewed = null;
-      $('rust-file-disk').hidden = true;
-      renderRustEditor(item, 'タブの内容を下書きに復元しました。');
-    }
-  } finally {
-    item.busy = false;
-    renderRustEditor(item);
-  }
-}
-
-async function deleteRustFileDraft() {
-  const item = rustEditor;
-  if (!item || item.blocked || item.busy || !rustEditorCurrent(item)) return;
-  item.busy = true;
-  renderRustEditor(item);
-  try {
-    await flushRustEditor(item);
-    if (!rustEditorCurrent(item)) return;
-    if (item.revision === null) {
-      renderRustEditor(item, '保存済み下書きはありません。');
-      return;
-    }
-    const revision = item.revision;
-    if (
-      !confirm(
-        `「${item.path}」のアプリ内下書きとこのタブの一時コピーを削除します。保存済みファイルやバックアップは残り、完全消去は保証されません。続けますか?`
-      )
-    )
-      return;
-    if (!rustEditorCurrent(item) || item.revision !== revision) return;
-    let result;
-    try {
-      result = await api('/api/drafts/delete', { ...item.body, revision });
-    } catch (error) {
-      item.blocked = true;
-      renderRustEditor(item, '下書きの削除結果は未確認です。自動再試行せず確認してください。');
-      throw error;
-    }
-    if (!result || result.deleted !== true) {
-      item.blocked = true;
-      throw new Error('下書きの削除結果を確認できません。');
-    }
-    if (!rustEditorCurrent(item)) return;
-    try {
-      sessionStorage.removeItem(item.key);
-      rustEditorMemory.delete(item.key);
-    } catch {
-      throw new Error('下書きは削除されましたが、タブ内の一時コピーを消せませんでした。');
-    }
-    if (rustEditorCurrent(item)) {
-      hideRustEditor();
-      $('rust-file-title').textContent = `${item.path} — 下書きを削除しました。再度開くとファイルを読み込みます。`;
-    }
-  } finally {
-    item.busy = false;
-    renderRustEditor(item);
-  }
 }
 
 async function loadDiff() {
@@ -6730,6 +5394,8 @@ function openManage(selected) {
     archived: row.archived,
     saving: false
   };
+  $('manage-details').open = !!row.agentDeletion;
+  $('session-alias').placeholder = row.title || row.sessionId;
   $('session-alias').value = row.alias ?? '';
   $('session-identity').textContent = `${row.sessionId}\n${row.cwd}\n${(row.branches ?? []).join(', ')}`;
   $('archive-session').textContent = row.archived ? T.unarchive : T.archive;
@@ -6772,6 +5438,8 @@ function updateRustManageDelete() {
   const edit = rustManageEdit,
     row = rustManagedRow(edit),
     deletion = row?.agentDeletion;
+  $('manage-preview').disabled =
+    !online || !row || row.deleted || edit.saving || edit.identity === sessionIdentity(S.active);
   $('manage-saved-replays').disabled = !online || !row || !rustSavedHistoryCurrent(row);
   const capability = S.capabilities?.sessionCapabilities?.delete;
   const supported = capability !== null && typeof capability === 'object' && !Array.isArray(capability);
@@ -6802,6 +5470,7 @@ function updateRustManageDelete() {
     edit?.localDeleteUncertain;
   const review = $('rust-agent-delete-review');
   review.hidden = !['pending', 'unknown'].includes(deletion?.status);
+  if (!review.hidden || edit?.deleteUncertain || edit?.localDeleteUncertain) $('manage-details').open = true;
   review.disabled = !online || !row || edit?.saving || !['idle', 'offline'].includes(S.phase);
   $('rust-agent-delete-status').textContent =
     !row || !row.labelsValid || deletion === undefined
@@ -6953,7 +5622,7 @@ async function deleteRustLocalSession() {
     });
     if (!current()) throw new Error('会話または一覧が変わったため削除を中止しました。');
     const dirty = $('session-alias').value !== edit.alias;
-    const message = `会話: ${row.alias || row.title || row.sessionId}\n会話 ID: ${row.sessionId}\n作業場所: ${row.cwd || '不明'}\n\nこのアプリの会話記録 ${preview.eventCount} 件、移行済みの旧記録 ${preview.legacyRecordCount} 件、ファイル下書き ${preview.draftCount} 件、通知 ${preview.notificationCount} 件を削除します。${mediaSummary}会話に結び付けられなかった旧記録は保持します。${dirty ? '編集中の会話名も破棄されます。' : ''}\n\n保存済みファイル、Copilot CLI や GitHub 側の会話、ほかのタブ、Goal、移行元とバックアップは削除しません。再作成防止のため会話 ID のハッシュが残ります。SQLite や OS 上のコピーの完全消去は保証されません。削除しますか？`;
+    const message = `会話: ${row.alias || row.title || row.sessionId}\n会話 ID: ${row.sessionId}\n作業場所: ${row.cwd || '不明'}\n\nこのアプリの会話記録 ${preview.eventCount} 件、移行済みの旧記録 ${preview.legacyRecordCount} 件${preview.draftCount ? `、旧版のファイル下書き ${preview.draftCount} 件` : ''}、通知 ${preview.notificationCount} 件を削除します。${mediaSummary}会話に結び付けられなかった旧記録は保持します。${dirty ? '編集中の会話名も破棄されます。' : ''}\n\n保存済みファイル、Copilot CLI や GitHub 側の会話、ほかのタブ、目標、移行元とバックアップは削除しません。再作成防止のため会話 ID のハッシュが残ります。SQLite や OS 上のコピーの完全消去は保証されません。削除しますか？`;
     if (!confirm(message)) return;
     if (!current()) throw new Error('会話または一覧が変わったため削除を中止しました。');
     sent = true;
@@ -7466,13 +6135,13 @@ async function downloadExport() {
 
 // Floating UI is separate from the grid and never remounts messages or the composer.
 function openFloating(kind, trigger = null) {
-  if (document.querySelector('dialog[open]') && floating !== 'palette') return;
+  if (document.querySelector('dialog[open]:not(#palette)')) return;
   if (floating === kind) return;
   const origin = trigger ?? document.activeElement;
   closeFloating(false);
   floating = kind;
   paletteGeneration++;
-  floatingReturn = origin?.getClientRects().length ? origin : $(floatingTriggers[kind]);
+  floatingReturn = origin !== document.body && origin?.getClientRects().length ? origin : $(floatingTriggers[kind]);
   const panel = $(floatingIds[kind]);
   closeCommandMenu();
   $(floatingTriggers[kind]).setAttribute('aria-expanded', 'true');
@@ -7488,7 +6157,10 @@ function openFloating(kind, trigger = null) {
     panel.hidden = false;
     panel.inert = false;
     panel.classList.add('open');
+    if (kind === 'config') showConfigCategory(null);
     if (kind === 'history') {
+      $('history-heading').textContent =
+        historyMode === 'archived' ? 'アーカイブ済みの会話' : historyMode === 'body' ? '会話の本文を検索' : '会話履歴';
       scheduleHistory();
       $('search').focus({ preventScroll: true });
     }
@@ -7516,7 +6188,16 @@ function closeFloating(restoreFocus = true) {
   floating = null;
   floatingReturn = null;
   paletteGeneration++;
-  if (kind === 'history') clearRustDiscovery();
+  if (kind === 'history' && historyMode !== 'recent') {
+    historyMode = 'recent';
+    $('search').value = '';
+    $('history').replaceChildren();
+    scheduleHistory();
+  }
+  if (kind === 'config') {
+    cancelConfigHover();
+    configSource = null;
+  }
   $(floatingTriggers[kind]).setAttribute('aria-expanded', 'false');
   if (kind === 'palette') {
     panel.inert = true;
@@ -7568,12 +6249,13 @@ function renderLiveStatus() {
   const row = findSessionForReference(S.sessions, viewed()) ?? viewed();
   const status = sessionStatus(row, S);
   const liveStatus = $('active-session-state');
-  liveStatus.hidden = !row;
-  if (row) {
-    const idle = status === 'unknown' && !S.active?.lastOutcome && S.phase === 'idle';
+  const idle = status === 'unknown' && !S.active?.lastOutcome && S.phase === 'idle';
+  liveStatus.hidden = !row || (!previewSession && online && (idle || status === 'complete'));
+  if (!liveStatus.hidden) {
+    liveStatus.title = previewSession ? '履歴' : !online ? T.offline : statusText(status);
     liveStatus.replaceChildren(
       icon(previewSession ? 'file' : statusIcon(status)),
-      el('span', 'status-label', previewSession ? '履歴' : !online ? T.offline : idle ? T.idle : statusText(status))
+      el('span', 'status-label', liveStatus.title)
     );
   }
   const unread = (S.notifications ?? []).filter((n) => !n.read).length;
@@ -7585,12 +6267,6 @@ function renderLiveStatus() {
     'aria-label',
     unknown ? '通知 / 未読数は未確認' : `通知 / 未読 ${unread}${partial ? ' 件以上' : ' 件'}`
   );
-}
-function filterHistory(status) {
-  historyStatus = status;
-  for (const button of $('history-status').querySelectorAll('button'))
-    button.setAttribute('aria-pressed', String(button.dataset.status === status));
-  scheduleHistory();
 }
 function renderNotifications(force = false) {
   renderLiveStatus();
@@ -7642,10 +6318,12 @@ function renderNotifications(force = false) {
       icon(notice.kind === 'approval' ? 'shield' : ['question', 'error'].includes(notice.kind) ? 'alert' : 'check')
     );
     const text = el('span', 'notification-copy');
+    const location = [row?.cwd && shortPath(row.cwd), row?.branch].filter(Boolean).join(' / ');
+    button.title = location;
     text.append(
       el('strong', '', label),
       el('span', '', row?.alias || row?.title || notice.sessionId || '対象不明'),
-      el('span', '', `${shortPath(row?.cwd)} / ${row?.branch ?? '-'}`)
+      el('span', 'sr-only', location)
     );
     const time = el('time', '', date(notice.at, true));
     if (notice.at) time.dateTime = notice.at;
@@ -7764,7 +6442,11 @@ function paletteEntries() {
       available: ready
     },
     { name: '\u4f1a\u8a71\u5c65\u6b74', icon: 'panels', action: () => openSidebar() },
-    { name: 'Git の差分', icon: 'diff', action: () => showInspector('diff'), available: !!S.active },
+    { name: 'アーカイブ済みの会話', icon: 'archive', action: () => openSidebar('archived') },
+    { name: '会話の本文を検索', icon: 'search', action: () => openSidebar('body') },
+    { name: 'この会話を書き出す', icon: 'download', action: () => exportDialog(false), available: !!viewed() },
+    { name: '会話とデータの管理', icon: 'sliders', action: () => openDialog('history-tools-dialog') },
+    { name: 'Git の差分', icon: 'diff', action: () => showInspector(), available: !!S.active },
     { name: 'Task Focus', icon: 'target', action: () => openFloating('goals') },
     { name: '\u5229\u7528\u91cf / AIC / Context', icon: 'gauge', action: () => openFloating('usage') },
     { name: '\u901a\u77e5', icon: 'bell', action: () => openFloating('notifications') },
@@ -7823,7 +6505,8 @@ function paletteEntries() {
     .map((row) => ({
       key: `session:${sessionIdentity(row)}`,
       name: row.alias || row.title || row.sessionId,
-      detail: `${row.cwd} / ${row.branch ?? '-'}`,
+      detail: workspaceCaption(row.cwd),
+      location: [row.cwd, row.branch].filter(Boolean).join(' / '),
       category: 'sessions',
       icon: statusIcon(sessionStatus(row, S)),
       action: () => previewHistory(row)
@@ -7834,7 +6517,7 @@ function paletteEntries() {
     category: 'files',
     icon: 'file',
     action: async () => {
-      await showInspector('diff');
+      await showInspector();
       const entry = diffFiles.find((f) => f.name === name && !!f.untracked === !!untracked);
       if (!entry) return;
       if (entry.untracked) {
@@ -7856,7 +6539,7 @@ function renderPalette(preserveSelection = true) {
     .filter(
       (entry) =>
         (paletteCategory === 'all' || entry.category === paletteCategory) &&
-        `${entry.name} ${entry.detail ?? ''}`.toLocaleLowerCase().includes(query)
+        `${entry.name} ${entry.location ?? entry.detail ?? ''}`.toLocaleLowerCase().includes(query)
     )
     .slice(0, 60);
   // A removed selection becomes unselected; Enter must not run its replacement.
@@ -7878,6 +6561,7 @@ function renderPalette(preserveSelection = true) {
     const text = el('span', 'palette-text');
     text.append(el('span', 'palette-title', entry.name));
     if (entry.detail) text.append(el('small', '', entry.detail));
+    if (entry.location) node.title = entry.location;
     node.append(icon(entry.icon), text);
     if (entry.shortcut) node.append(el('kbd', '', entry.shortcut));
     node.addEventListener(
@@ -7999,7 +6683,12 @@ function syncPanels() {
   if (!floating && fullscreenDiff && document.querySelector('main').contains(document.activeElement))
     $('inspector-close').focus({ preventScroll: true });
 }
-function openSidebar() {
+function openSidebar(mode = 'recent') {
+  if (mode !== historyMode) {
+    historyMode = mode;
+    $('search').value = '';
+    $('history').replaceChildren();
+  }
   if (floating !== 'history') openFloating('history');
 }
 function closeSidebar() {
@@ -8007,18 +6696,15 @@ function closeSidebar() {
 }
 function closeInspector(focus = true) {
   const old = inspector;
-  inspector = null;
+  inspector = false;
   $('inspector').hidden = true;
   invalidateDiff();
-  invalidateRustFiles();
   $('shell').classList.remove('with-inspector', 'inspector-expanded');
   $('inspector-expand').setAttribute('aria-pressed', 'false');
   $('diff-toggle').classList.remove('is-active');
   $('diff-toggle').setAttribute('aria-expanded', 'false');
-  $('rust-files-toggle').classList.remove('is-active');
-  $('rust-files-toggle').setAttribute('aria-expanded', 'false');
   syncPanels();
-  if (focus && old) $(old === 'files' ? 'rust-files-toggle' : 'diff-toggle').focus({ preventScroll: true });
+  if (focus && old) $('diff-toggle').focus({ preventScroll: true });
 }
 window.addEventListener('resize', syncPanels);
 new ResizeObserver(() =>
@@ -8186,6 +6872,7 @@ $('workspace-form').addEventListener(
 $('connect').addEventListener(
   'click',
   guard(() => {
+    $('history-tools-dialog').close();
     if (S.active) return resumeSession(S.active);
     newChat();
   })
@@ -8212,9 +6899,15 @@ $('stop').addEventListener(
     }
   })
 );
+// Native field sizing also handles soft wraps and changes in available width.
+function fitPromptRows() {
+  if (CSS.supports('field-sizing', 'content')) return;
+  const prompt = $('prompt');
+  prompt.rows = Math.min(7, prompt.value.split('\n').length);
+}
 $('prompt').addEventListener('input', () => {
   draftRevision++;
-  $('prompt').rows = Math.min(7, Math.max(3, $('prompt').value.split('\n').length));
+  fitPromptRows();
   updateConfigControls();
   commandMenu();
   scheduleRustMentions();
@@ -8237,7 +6930,7 @@ $('attach-image').addEventListener('click', () => $('attachment-input').click())
 $('import-goal').addEventListener(
   'click',
   guard(() => {
-    if (!rustGoalReady || !sameRustGoalScope(rustGoalScope)) throw new Error('Goal 一覧を確認してください。');
+    if (!rustGoalReady || !sameRustGoalScope(rustGoalScope)) throw new Error('目標の一覧を確認してください。');
     const goal = selectedGoal();
     if (!goal) {
       openFloating('goals');
@@ -8250,11 +6943,11 @@ $('goal-toggle').addEventListener('click', () => toggleFloating('goals'));
 $('goal-close').addEventListener('click', () => closeFloating());
 $('goal-new').addEventListener('click', () => {
   if (rustGoalBlocked) {
-    if (!confirm('読み取れないこのタブの Goal 下書きを破棄しますか? 保存済み Goal は削除しません。')) return;
+    if (!confirm('読み取れないこのタブの目標の下書きを破棄しますか? 保存済み目標は削除しません。')) return;
     try {
       sessionStorage.removeItem(rustGoalScope.key);
     } catch {
-      rustGoalNotice.textContent = 'Goal 下書きを破棄できません。';
+      rustGoalNotice.textContent = '目標の下書きを破棄できません。';
       return;
     }
     rustGoalBlocked = false;
@@ -8268,8 +6961,8 @@ $('goal-new').addEventListener('click', () => {
     (goalChanged() || rustGoalCreate) &&
     !confirm(
       rustGoalCreate
-        ? '保存結果が未確認の作成は完了している場合があります。下書きを破棄して新しいGoalを作成しますか?'
-        : '未保存の変更を破棄して新しいGoalを作成しますか?'
+        ? '保存結果が未確認の作成は完了している場合があります。下書きを破棄して新しい目標を作成しますか?'
+        : '未保存の変更を破棄して新しい目標を作成しますか?'
     )
   )
     return;
@@ -8411,10 +7104,62 @@ $('commands').addEventListener('keydown', (event) => {
   }
 });
 
-for (const id of ['model-select', 'effort-select', 'context-select', 'rust-mode-select'])
-  $(id).addEventListener('change', guard(setConfig));
-for (const id of ['search', 'path-filter', 'branch-filter', 'search-body', 'show-archived'])
-  $(id).addEventListener(id === 'search' ? 'input' : 'change', scheduleHistory);
+$('config-toggle').addEventListener('click', () => toggleFloating('config'));
+$('config-back').addEventListener('click', () => showConfigCategory(null));
+$('config-search').addEventListener('input', renderConfigOptions);
+new ResizeObserver(layoutConfigPanel).observe($('config-panel').parentElement);
+window.addEventListener('resize', layoutConfigPanel);
+for (const id of ['model-select', 'effort-select', 'context-select', 'rust-mode-select']) {
+  const select = $(id);
+  select.addEventListener('change', guard(setConfig));
+  const button = el('button', 'config-category');
+  button.type = 'button';
+  button.dataset.selectId = id;
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', 'config-options');
+  button.append(el('span', 'config-label'), el('span', 'config-value'), icon('chevron-down'));
+  button.addEventListener('pointerenter', (event) => queueConfigHover(event, select));
+  button.addEventListener('pointerleave', cancelConfigHover);
+  button.addEventListener('click', () => {
+    if (!select.disabled) showConfigCategory(select);
+  });
+  configCategories.set(select, button);
+  $('config-categories').append(button);
+}
+$('config-panel').addEventListener('keydown', (event) => {
+  cancelConfigHover();
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  )
+    return;
+  const { key, target } = event;
+  const category = target.closest('.config-category');
+  const right = event.currentTarget.matches('.compact, .opens-right');
+  const searching = target === $('config-search');
+  if (configSource && (key === 'Escape' || (!searching && key === (right ? 'ArrowLeft' : 'ArrowRight')))) {
+    event.preventDefault();
+    showConfigCategory(null);
+  } else if (category && key === (right ? 'ArrowRight' : 'ArrowLeft')) {
+    event.preventDefault();
+    const source = $(category.dataset.selectId);
+    if (!source.disabled) showConfigCategory(source);
+  } else if (key === 'ArrowDown' || key === 'ArrowUp' || (searching && key === 'Enter')) {
+    event.preventDefault();
+    const list = category ? $('config-categories') : $('config-choices');
+    const buttons = [...list.querySelectorAll('button:enabled:not([hidden])')];
+    if (!buttons.length) return;
+    if (key === 'Enter') return buttons[0].click();
+    const index = buttons.indexOf(target);
+    const step = key === 'ArrowDown' ? 1 : -1;
+    buttons[index < 0 ? (step > 0 ? 0 : buttons.length - 1) : (index + step + buttons.length) % buttons.length].focus();
+  }
+});
+$('search').addEventListener('input', scheduleHistory);
 $('refresh-sessions').addEventListener(
   'click',
   guard(() => {
@@ -8428,10 +7173,10 @@ $('usage-close').addEventListener('click', () => closeUsagePopover(true));
 
 $('diff-toggle').addEventListener('click', () => {
   try {
-    localStorage.setItem('copilot-local-diff-open', String(inspector !== 'diff'));
+    localStorage.setItem('copilot-local-diff-open', String(!inspector));
   } catch {}
-  if (inspector === 'diff') closeInspector();
-  else showInspector('diff');
+  if (inspector) closeInspector();
+  else showInspector();
 });
 $('inspector-close').addEventListener('click', () => closeInspector());
 for (const id of ['refresh-diff', 'diff-scope', 'diff-base'])
@@ -8474,6 +7219,16 @@ $('export-form').addEventListener('submit', (event) => {
 });
 if (rustReplayButton) rustReplayButton.addEventListener('click', guard(downloadAgentReplay));
 if (rustReplayStore) rustReplayStore.addEventListener('click', guard(storeAgentReplay));
+$('manage-preview').addEventListener(
+  'click',
+  guard(() => {
+    const row = rustManagedRow(rustManageEdit);
+    if (!row || row.deleted || rustManageEdit.saving || !online || sessionIdentity(row) === sessionIdentity(S.active))
+      return;
+    $('manage-dialog').close();
+    return previewHistory(row);
+  })
+);
 $('manage-saved-replays').addEventListener('click', guard(openManagedReplayLibrary));
 if (rustReplayCompare) rustReplayCompare.addEventListener('click', guard(compareAgentReplay));
 if (rustReplayRecover) rustReplayRecover.addEventListener('click', guard(recoverAgentReplay));
@@ -8609,6 +7364,8 @@ document.addEventListener('selectionchange', () => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  // Let the browser dismiss the open picker before its parent panel.
+  if (event.key === 'Escape' && CSS.supports('selector(select:open)') && document.querySelector('select:open')) return;
   if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
     if (floating) {
       event.preventDefault();
@@ -8631,7 +7388,7 @@ document.addEventListener('keydown', (event) => {
     }
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-    if (document.querySelector('dialog[open]') && floating !== 'palette') return;
+    if (document.querySelector('dialog[open]:not(#palette)')) return;
     event.preventDefault();
     toggleFloating('palette');
   }
@@ -8672,7 +7429,6 @@ $('history').addEventListener('keydown', (event) => {
         : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
   rows[next].focus();
 });
-$('history-new').addEventListener('click', newChat);
 $('rail-export').addEventListener('click', () => exportDialog(true));
 $('rail-workspace').addEventListener('click', () => openDialog('workspace-dialog'));
 $('palette-toggle').addEventListener('click', () => toggleFloating('palette'));
@@ -8702,8 +7458,6 @@ if (rustNotificationMore)
       );
     })
   );
-for (const button of $('history-status').querySelectorAll('button'))
-  button.addEventListener('click', () => filterHistory(button.dataset.status));
 for (const button of $('notification-filters').querySelectorAll('button'))
   button.addEventListener('click', () => {
     notificationFilter = button.dataset.filter;

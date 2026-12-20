@@ -22,7 +22,7 @@ def cli_selection_helper(executable: str) -> bytes:
     return (
         f'@echo off\r\n"%~dp0{executable}" --choose-agent\r\n'
         "if errorlevel 1 (\r\n"
-        "  echo Could not start acp-local-ide. Close any running copy and try again.\r\n"
+        "  echo Could not start ACP Local IDE. Close any running copy and try again.\r\n"
         "  pause\r\n"
         ")\r\n"
     ).encode("ascii")

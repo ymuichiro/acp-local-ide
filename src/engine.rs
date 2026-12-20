@@ -8,7 +8,7 @@ use crate::acp::{
 use crate::early_queue::EarlyQueue;
 use crate::elicitation_form::FormSchema;
 #[cfg(any(unix, windows))]
-use crate::files::{DirectoryPage, FileAccessError, FileState, TextFile, WorkspaceFiles};
+use crate::files::{FileAccessError, TextFile, WorkspaceFiles};
 use crate::follow_up;
 use crate::git::{GitContext, context as git_context};
 use crate::history_search::{HistorySearchHit, HistorySearchPage, Matcher as HistoryMatcher};
@@ -20,8 +20,8 @@ use crate::provider::{
 };
 use crate::replay_archive::{ReplayArchive, ReplayArchiveWriter, ReplayCaptureIdentity};
 use crate::store::{
-    DraftPage, DraftWrite, FileDraft, Goal, GoalFields, HistoryCursor, HistoryPage, HistorySource,
-    NotificationPage, NotificationPreferenceState, NotificationPreferences, ReplayRecoveryConflict,
+    Goal, GoalFields, HistoryCursor, HistoryPage, HistorySource, NotificationPage,
+    NotificationPreferenceState, NotificationPreferences, ReplayRecoveryConflict,
     ReplayRecoveryPlan, ReplaySnapshotInfo, ReplaySnapshotSaveResult, RequestedSettingsUpdate,
     SessionDeletionError, SessionDeletionPreview, SessionDeletionResult, SessionRecord, Store,
     WorkspacePreview, directory_identity,
@@ -5701,24 +5701,6 @@ impl SessionEngine {
     }
 
     #[cfg(any(unix, windows))]
-    pub async fn list_files(
-        &self,
-        target: FileTarget<'_>,
-        after: Option<&str>,
-        limit: usize,
-    ) -> Result<DirectoryPage> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        let (root, dev, ino) = self
-            .shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .workspace_for_session(active.row_id, target.workspace_id)?;
-        WorkspaceFiles::open_verified(&root, dev, ino)?.list(Path::new(target.path), after, limit)
-    }
-
-    #[cfg(any(unix, windows))]
     pub async fn read_file(&self, target: FileTarget<'_>) -> Result<TextFile> {
         let state = self.shared.runtime.lock().await;
         let active = active_target_matches(&state, target.session)?;
@@ -5729,19 +5711,6 @@ impl SessionEngine {
             .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
             .workspace_for_session(active.row_id, target.workspace_id)?;
         WorkspaceFiles::open_verified(&root, dev, ino)?.read_text(Path::new(target.path))
-    }
-
-    #[cfg(any(unix, windows))]
-    pub(crate) async fn file_state(&self, target: FileTarget<'_>) -> Result<FileState> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        let (root, dev, ino) = self
-            .shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .workspace_for_session(active.row_id, target.workspace_id)?;
-        WorkspaceFiles::open_verified(&root, dev, ino)?.file_state(Path::new(target.path))
     }
 
     #[cfg(any(unix, windows))]
@@ -5766,65 +5735,6 @@ impl SessionEngine {
         let state = self.shared.runtime.lock().await;
         active_target_matches(&state, target)?;
         Ok(())
-    }
-
-    pub async fn list_drafts(
-        &self,
-        target: &SessionTarget,
-        workspace_id: i64,
-        after: Option<&str>,
-        limit: usize,
-    ) -> Result<DraftPage> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target)?;
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .list_file_drafts(active.row_id, workspace_id, after, limit)
-    }
-
-    pub async fn read_draft(&self, target: FileTarget<'_>) -> Result<Option<FileDraft>> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .file_draft(active.row_id, target.workspace_id, target.path)
-    }
-
-    pub async fn write_draft(
-        &self,
-        target: FileTarget<'_>,
-        text: &str,
-        base_version: Option<&str>,
-        expected_revision: Option<i64>,
-    ) -> Result<FileDraft> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .save_file_draft(DraftWrite {
-                session_id: active.row_id,
-                workspace_id: target.workspace_id,
-                relative_path: target.path,
-                text,
-                base_version,
-                expected_revision,
-            })
-    }
-
-    pub async fn delete_draft(&self, target: FileTarget<'_>, revision: i64) -> Result<()> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?
-            .delete_file_draft(active.row_id, target.workspace_id, target.path, revision)
     }
 
     async fn with_goal_store<T>(
@@ -5908,35 +5818,6 @@ impl SessionEngine {
             .send(json!({"event":"goals_changed", "data":{
                 "sessionId":target.session_id,"epoch":target.epoch,"workspaceId":workspace_id
             }}));
-    }
-
-    #[cfg(any(target_os = "macos", windows))]
-    pub async fn save_file_from_draft(
-        &self,
-        target: FileTarget<'_>,
-        revision: i64,
-    ) -> Result<TextFile> {
-        let state = self.shared.runtime.lock().await;
-        let active = active_target_matches(&state, target.session)?;
-        let (draft, root, dev, ino) = {
-            let store = self
-                .shared
-                .store
-                .lock()
-                .map_err(|_| anyhow::anyhow!("storage lock unavailable"))?;
-            let draft = store
-                .file_draft(active.row_id, target.workspace_id, target.path)?
-                .context("draft not found")?;
-            ensure!(draft.revision == revision, "draft changed in another tab");
-            let (root, dev, ino) =
-                store.workspace_for_session(active.row_id, target.workspace_id)?;
-            (draft, root, dev, ino)
-        };
-        let files = WorkspaceFiles::open_verified(&root, dev, ino)?;
-        match draft.base_version.as_deref() {
-            Some(version) => files.save_text(Path::new(target.path), version, &draft.text),
-            None => files.create_text(Path::new(target.path), &draft.text),
-        }
     }
 
     pub async fn subscribe(&self) -> EngineSubscription {
@@ -11824,7 +11705,7 @@ mod tests {
                 let store = engine.shared.store.lock().unwrap();
                 let row = store.list_sessions()?[0].id;
                 let (workspace_id, _) = store.authorize_workspace(&workspace)?;
-                let draft = store.save_file_draft(DraftWrite {
+                let draft = store.save_file_draft(crate::store::DraftWrite {
                     session_id: row,
                     workspace_id,
                     relative_path: "draft.txt",
@@ -12898,7 +12779,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn file_edit_uses_the_matching_draft_and_keeps_it_after_save() -> Result<()> {
+    async fn file_reference_read_requires_the_current_session() -> Result<()> {
         let (temp, engine, _subscription, opened) = fixture_engine().await?;
         let path = temp.path().join("project/file.txt");
         std::fs::write(&path, "before\n")?;
@@ -12907,25 +12788,14 @@ mod tests {
             session_id: opened["sessionId"].as_str().unwrap().to_owned(),
             epoch: opened["epoch"].as_str().unwrap().to_owned(),
         };
-        let file = || FileTarget {
-            session: &session,
-            workspace_id,
-            path: "file.txt",
-        };
-        let original = engine.read_file(file()).await?;
-        let draft = engine
-            .write_draft(file(), "after\n", Some(&original.version), None)
+        let original = engine
+            .read_file(FileTarget {
+                session: &session,
+                workspace_id,
+                path: "file.txt",
+            })
             .await?;
-        assert!(
-            engine
-                .save_file_from_draft(file(), draft.revision + 1)
-                .await
-                .is_err()
-        );
-        assert_eq!(std::fs::read_to_string(&path)?, "before\n");
-        let saved = engine.save_file_from_draft(file(), draft.revision).await?;
-        assert_eq!(saved.text, "after\n");
-        assert_eq!(engine.read_draft(file()).await?.unwrap().text, "after\n");
+        assert_eq!(original.text, "before\n");
         let stale = SessionTarget {
             session_id: session.session_id.clone(),
             epoch: "stale".into(),
@@ -12939,31 +12809,6 @@ mod tests {
                 })
                 .await
                 .is_err()
-        );
-        engine.delete_draft(file(), draft.revision).await?;
-        assert!(engine.read_draft(file()).await?.is_none());
-        let new_file = || FileTarget {
-            session: &session,
-            workspace_id,
-            path: "new.txt",
-        };
-        let new_draft = engine.write_draft(new_file(), "new\n", None, None).await?;
-        assert_eq!(
-            engine
-                .save_file_from_draft(new_file(), new_draft.revision)
-                .await?
-                .text,
-            "new\n"
-        );
-        assert!(
-            engine
-                .save_file_from_draft(new_file(), new_draft.revision)
-                .await
-                .is_err()
-        );
-        assert_eq!(
-            std::fs::read_to_string(temp.path().join("project/new.txt"))?,
-            "new\n"
         );
         engine.shutdown().await?;
         Ok(())

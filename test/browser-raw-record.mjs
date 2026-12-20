@@ -1,5 +1,6 @@
 // Optional macOS browser integration test with isolated Chrome and synthetic data.
 import assert from 'node:assert/strict';
+import { previewSavedConversation } from './browser-history-actions.mjs';
 import { createFixtureTrust, openFixture } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -85,7 +86,7 @@ try {
     }
     const status = await evaluate(`JSON.stringify({ backend:document.documentElement.dataset.backend,
       title:document.title, connection:document.querySelector('#connection-text')?.textContent,
-      error:document.querySelector('#error-message')?.textContent, count:document.querySelector('#session-count')?.textContent,
+      error:document.querySelector('#error-message')?.textContent, count:document.querySelectorAll('#history .session-row').length,
       history:document.querySelector('#history')?.textContent })`);
     throw new Error(`Chrome did not reach expected state: ${expression}; ${status}`);
   };
@@ -159,12 +160,8 @@ try {
         "document.querySelector('#saved-history-messages')?.textContent.includes('読み取れない旧履歴') && document.querySelector('#saved-history-messages')?.textContent.includes('大きな履歴')"
       );
     } else {
-      await waitFor(
-        '!location.hash && document.querySelector(\'.rust-preview-history[aria-label^="合成履歴 の保存履歴を閲覧"]\') && !document.querySelector(\'.rust-preview-history[aria-label^="合成履歴 の保存履歴を閲覧"]\').disabled'
-      );
-      await evaluate(
-        "document.querySelector('#sidebar-toggle').click(); document.querySelector('.rust-preview-history[aria-label^=\"合成履歴 の保存履歴を閲覧\"]').click()"
-      );
+      await waitFor('!location.hash');
+      await previewSavedConversation(evaluate, waitFor, { title: '合成履歴' });
       await waitFor(
         "document.querySelector('#messages')?.textContent.includes('読み取れない旧履歴') && document.querySelector('#messages')?.textContent.includes('大きな履歴')"
       );
@@ -241,9 +238,12 @@ try {
       await waitFor(`!${findButton('読み取れない旧履歴')}.disabled`);
       await evaluate(`${findButton('読み取れない旧履歴')}.click()`);
       await waitFor(`!!document.querySelector('dialog[open]') && !!${confirm}`);
-      await evaluate(
-        'document.querySelector(\'.rust-preview-history[aria-label^="別の合成履歴 の保存履歴を閲覧"]\').click()'
-      );
+      // Force a target switch while the export confirmation is still pending.
+      await evaluate(`[...document.querySelectorAll('#history .session-row')]
+        .find(row => row.querySelector('.session-name').textContent === '別の合成履歴')
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`);
+      await waitFor("!!document.querySelector('#manage-dialog[open] #manage-preview:enabled')");
+      await evaluate("document.querySelector('#manage-preview').click()");
       await waitFor("document.querySelector('#session-title')?.textContent === '別の合成履歴'");
       await evaluate(`${confirm}.click()`);
       await sleep(100);

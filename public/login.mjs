@@ -67,7 +67,10 @@ export function mountLogin({ document, onLogin, onLogout, onError }) {
       password.value = '';
       submit.disabled = false;
     }
-    if (!token) return;
+    if (!token) {
+      if (dialog.open && document.activeElement !== id) password.focus({ preventScroll: true });
+      return;
+    }
     dialog.close();
     logout.hidden = false;
     try {
