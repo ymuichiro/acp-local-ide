@@ -42,7 +42,7 @@ uv sync --locked
 make verify
 ```
 
-個別の入口は `make help` で確認できます。`make verify` は通常テストを実行します。実 Copilot CLI、Chrome の画面操作や配布候補固有の検証は[初版の確認状況](RELEASE_READINESS.ja.md)を参照してください。
+個別の入口は `make help` で確認できます。`make verify` は通常テストを実行します。実 Copilot CLI、Chrome の画面操作や配布候補固有の検証は[macOS 版の配布状況](RELEASE_READINESS.ja.md)を参照してください。
 
 ### ロック状態の読み取り専用確認
 
@@ -66,4 +66,10 @@ cargo run --locked --bin acp-local-ide-dev -- \
   --agent node --agent-arg "$PWD/test/fake-copilot.mjs"
 ```
 
-この保存先で作成したログインと公開 CA を使います。Windows のソースと包装処理は開発プレビュー用で、動作確認の範囲は[利用ガイド](INSTALL_UPDATE_UNINSTALL.ja.md)を参照してください。
+この保存先で作成したログインと公開 CA を使います。Windows のソースと包装処理は開発プレビュー用です。
+
+### Windows の検証用 ZIP
+
+**Windows x64**: 現行のソースから配布物を作るには、依存ライセンスの通知を再生成して確認する必要があります。既存の検証用 ZIP を展開し、`acp-local-ide-windows-app.exe` を開きます。CLI が見つからない場合は起動時に `.exe` を選べます。後で選び直す場合はアプリを終了し、同梱の `choose-copilot-cli.cmd` を開きます。終了はアプリのコンソールで `Ctrl+C` を押し、終了を待ちます。選択画面と終了処理は Windows 実機では未検証です。
+
+既定の保存先は `%LOCALAPPDATA%\acp-local-ide-development-preview` です。削除する場合は終了後に展開したアプリ一式を削除します。保存先は残ります。復旧動作は Windows 実機では未検証です。

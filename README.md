@@ -1,27 +1,19 @@
 # ACP Local IDE
 
-GitHub Copilot CLI にコードの調査や変更を依頼し、Git 差分を確認するためのローカル IDE です。macOS アプリを開くと、普段使っている Google Chrome に作業画面が開きます。
+Mac の作業フォルダーを開き、GitHub Copilot CLI にコードの調査や変更を依頼できるローカル IDE です。Chrome のチャットで `@` を入力してファイルを参照し、変更内容を Git 差分で確認できます。
 
-- 作業フォルダーを選び、チャットで `@` に続けてファイル名を入力し、候補から参照するファイルを選ぶ。画像も添付できる
-- Copilot の確認質問に答え、ツールの許可や変更された差分を確認する
-- 過去の会話へ戻り、会話記録を JSONL で書き出す
+<a id="installation"></a>
 
-## macOS で使う
+## インストール
 
-Apple シリコンの Mac、Google Chrome、別途インストール・認証した GitHub Copilot CLI が必要です。[Copilot CLI の導入手順](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli)
+Apple シリコン搭載の Mac、Google Chrome、[インストールと認証を済ませた GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) が必要です。
 
-1. このリポジトリの **Releases** に掲載された macOS の ZIP を展開します。
+1. [Mac 版をダウンロード](https://github.com/ymuichiro/acp-local-ide/releases/latest/download/acp-local-ide-macos.zip)し、ZIP を展開します。
 2. **ACP Local IDE.app** をホームフォルダーの **Applications** に置きます。
-3. 初回に[ローカルのログインと HTTPS を設定](docs/INSTALL_UPDATE_UNINSTALL.ja.md#macos-の初回設定)してから Finder で開きます。Chrome でログインし、作業フォルダーを選びます。
+3. [ローカルログインと HTTPS の初回設定](docs/INSTALL_UPDATE_UNINSTALL.ja.md#macos-の初回設定)を済ませ、Finder でアプリを開きます。Chrome でログインして作業フォルダーを選びます。
 
-終了するときはアプリのメニューを使います。更新・削除、会話の保管や診断ログの手順は[利用ガイド](docs/INSTALL_UPDATE_UNINSTALL.ja.md)を参照してください。初版の受け入れ状況は[検証記録](docs/RELEASE_READINESS.ja.md)にあります。
+会話と設定は Mac に保存されます。指示やファイルの内容は、CLI の設定やモデルに応じて外部へ送られる場合があります。
 
-## データの取り扱い
+[利用ガイド](docs/INSTALL_UPDATE_UNINSTALL.ja.md) · [更新](docs/INSTALL_UPDATE_UNINSTALL.ja.md#更新と切り戻し) · [削除](docs/INSTALL_UPDATE_UNINSTALL.ja.md#削除) · [リリース一覧](https://github.com/ymuichiro/acp-local-ide/releases)
 
-アプリは会話記録と設定を Mac に保存します。送信した入力や選択した資料はローカルの Copilot CLI へ渡り、認証先やモデルへの通信は CLI の設定に従います。[保存場所、送信と書き出しの詳細](docs/INSTALL_UPDATE_UNINSTALL.ja.md#データの取り扱い)
-
-## 開発
-
-macOS でソースから試すには Rust と Google Chrome を用意し、`make run` を実行します。初回設定とテストは[開発ガイド](docs/DEVELOPMENT_PREVIEW.ja.md)、署名と公証は[macOS 配布手順](docs/MACOS_DISTRIBUTION.ja.md)を参照してください。
-
-アプリ本体は [MIT License](LICENSE) です。画面アイコンには [Lucide のライセンス](third_party/lucide/LICENSE)が適用され、依存ライブラリーの通知は配布物に同梱されます。
+アプリ本体は [MIT License](LICENSE)、画面アイコンは [Lucide のライセンス](third_party/lucide/LICENSE) に従います。依存ライブラリーの通知は配布物に同梱しています。
