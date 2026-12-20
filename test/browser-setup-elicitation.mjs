@@ -1,6 +1,6 @@
 // Isolated Chrome, Rust server and synthetic ACP only; no external model call.
 import assert from 'node:assert/strict';
-import { openHistoryTools } from './browser-history-actions.mjs';
+import { openHistoryTools, selectWorkspace, sendFirstMessage } from './browser-history-actions.mjs';
 import { createFixtureTrust, openFixture } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -89,7 +89,7 @@ try {
       workspaceOptions:document.querySelector('#workspaces')?.options?.length, newDisabled:document.querySelector('#new-session')?.disabled,
       errorMessage:document.querySelector('#error-message')?.textContent, phase:document.querySelector('#phase')?.textContent,
       setup:document.querySelector('#setup-elicitation-dialog')?.outerHTML.slice(0,1000),
-      newDialog:document.querySelector('#new-dialog')?.open, promptDisabled:document.querySelector('#prompt')?.disabled})`);
+workspace:document.querySelector('#workspace-trigger')?.title, promptDisabled:document.querySelector('#prompt')?.disabled})`);
     throw new Error(`Chrome did not reach expected state: ${expression}; ${state}`);
   };
   await command('Page.enable');
@@ -193,8 +193,8 @@ try {
           "!location.hash && document.querySelector('#new-chat') && !document.querySelector('#new-chat').disabled"
         );
         await evaluate("document.querySelector('#new-chat').click()");
-        await waitFor("document.querySelector('#new-dialog').open && document.querySelector('#new-cwd').value");
-        await evaluate("document.querySelector('#new-form').requestSubmit()");
+        await selectWorkspace(evaluate, waitFor, setup.workspace);
+        await evaluate(sendFirstMessage);
       }
       await waitFor(
         "document.querySelector('#setup-elicitation-dialog').open && document.querySelector('#setup-elicitation-dialog .elicitation-card')"
@@ -212,7 +212,7 @@ try {
         assert.ok(!question.includes('\u202e'));
       }
       if (mode === 'existing' && stage !== 'listing')
-        assert.equal(await evaluate("document.querySelector('#new-dialog').open"), true);
+        assert.equal(await evaluate("document.querySelector('#prompt').value"), 'first turn');
       await command('Input.dispatchKeyEvent', {
         type: 'keyDown',
         key: 'Escape',

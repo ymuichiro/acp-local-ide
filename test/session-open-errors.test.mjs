@@ -184,7 +184,7 @@ test('a newer error or a different connection is preserved after reopening', asy
   }
 });
 
-function resumeFixture(reply) {
+function resumeFixture(reply, storage = new Map()) {
   const source = readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
   const begin = source.indexOf('async function resumeRustSession(');
   const end = source.indexOf('\nasync function setConfig(', begin);
@@ -237,23 +237,34 @@ function resumeFixture(reply) {
         clickRecovery = callback;
       }
     },
-    'new-cwd': {},
+    'new-chat': {},
+    'new-options': { hidePopover() {} },
+    'workspace-menu': { hidePopover() {} },
     'rust-request-yolo': { checked: true },
-    'rust-new-model': {},
-    'new-context': {},
-    'new-options': { open: false }
+    'rust-new-model': { value: '' },
+    'new-context': { selectedOptions: [{ textContent: 'long' }] },
+    'new-settings': {}
   };
   const dialogs = [];
   scope.$ = (id) => fields[id];
-  scope.selectOptions = (field, _options, selected) => {
-    field.value = selected;
+  scope.localStorage = { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) };
+  scope.S.sessions = [];
+  scope.returnToLive = (asNew) => {
+    scope.composingNew = asNew === true;
+    scope.previewSession = null;
+    scope.revealConversation();
   };
+  vm.runInNewContext(
+    source.slice(source.indexOf('const viewed ='), source.indexOf('function rustActiveTarget(')),
+    scope
+  );
+  scope.composingNew = false;
   scope.openDialog = (id) => dialogs.push(id);
   scope.errorDialog = { close: () => {} };
   scope.savedSessionRecoveryWorkspace = recoveryWorkspace;
   const newChatStart = source.indexOf('function newChat(');
   const newChatEnd = source.indexOf('\nfunction revealConversation(', newChatStart);
-  scope.newChat = vm.runInNewContext(`(${source.slice(newChatStart, newChatEnd)})`, scope);
+  vm.runInNewContext(source.slice(newChatStart, newChatEnd), scope);
   const actionStart = source.indexOf("$('reopen-workspace').addEventListener('click'");
   const actionEnd = source.indexOf('\nconst diagnosticsDialog', actionStart);
   vm.runInNewContext(source.slice(actionStart, actionEnd), scope);
@@ -272,13 +283,13 @@ test('new chat exposes non-default context and resets model and permission on ea
   const f = resumeFixture(() => {});
   f.scope.S.active.requestedContext = 'long_context';
   f.scope.newChat();
-  assert.equal(f.fields['new-options'].open, true);
+  assert.match(f.fields['new-settings'].textContent, /long/);
   assert.equal(f.fields['new-context'].value, 'long_context');
   f.fields['rust-new-model'].value = 'demo-gpt';
   f.fields['rust-request-yolo'].checked = true;
   f.scope.S.active.requestedContext = 'inherit';
   f.scope.newChat();
-  assert.equal(f.fields['new-options'].open, false);
+  assert.equal(f.fields['new-settings'].textContent, 'CLI設定を継承');
   assert.equal(f.fields['rust-new-model'].value, '');
   assert.equal(f.fields['rust-request-yolo'].checked, false);
 });
@@ -398,11 +409,11 @@ test('a definite failed load offers a fresh chat in the saved workspace only aft
       assert.deepEqual(f.dialogs, []);
       f.scope.displayedError = failure;
       f.clickRecovery();
-      assert.deepEqual(f.dialogs, ['new-dialog']);
-      assert.equal(f.fields['new-cwd'].value, '/saved');
+      assert.deepEqual(f.dialogs, []);
+      assert.equal(f.scope.draftPath(), '/saved');
       assert.equal(f.fields['rust-request-yolo'].checked, false);
-      assert.equal(f.scope.previewSession, f.row);
-      assert.equal(f.scope.opens, 1, 'opening the dialog does not submit any session request');
+      assert.equal(f.scope.previewSession, null);
+      assert.equal(f.scope.opens, 1, 'choosing the workspace does not submit any session request');
     }
   }
 });
@@ -619,4 +630,93 @@ test('development view reports a state refresh failure after a successful open w
   );
   await assert.rejects(f.open(), /開始後の状態を確認できません/);
   assert.equal(f.calls.length, 1);
+});
+
+function firstChat(storage = new Map()) {
+  const f = resumeFixture(() => {}, storage);
+  const source = readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
+  const active = { sessionId: 'new', epoch: 'epoch', cwd: '/saved' };
+  f.scope.S.active = null;
+  Object.assign(f.fields, {
+    prompt: { value: 'first turn' },
+    send: { disabled: false },
+    'workspace-menu': { hidePopover() {}, showPopover: () => f.dialogs.push('workspace-menu') }
+  });
+  Object.assign(f.scope, {
+    draftRevision: 1,
+    requestedStartupModel: (value) => value || null,
+    openRustSession: async ({ cwd }) => {
+      f.scope.opens++;
+      assert.equal(cwd, '/saved');
+      f.scope.S.active = { ...active };
+      f.scope.composingNew = false;
+      return { followed: true, opened: active };
+    },
+    sent: [],
+    sendPrompt: () => f.scope.sent.push(f.fields.prompt.value)
+  });
+  vm.runInNewContext(
+    source.slice(source.indexOf('async function startAndSend('), source.indexOf('async function sendPrompt(')),
+    f.scope
+  );
+  return f;
+}
+
+test('unselected folder keeps the draft, reload revalidates the chosen path and removal never silently redirects', async () => {
+  const storage = new Map();
+  const f = firstChat(storage);
+  f.scope.S.workspaces = [];
+  await f.scope.startAndSend();
+  assert.deepEqual(f.dialogs, ['workspace-menu']);
+  f.scope.S.workspaces = ['/other', '/saved'];
+  await f.scope.startAndSend();
+  assert.deepEqual(f.dialogs, ['workspace-menu', 'workspace-menu']);
+  assert.equal(f.fields.prompt.value, 'first turn');
+  assert.equal(f.scope.opens, 0);
+  f.scope.rememberPath('/saved');
+  const reloaded = firstChat(storage);
+  assert.equal(reloaded.scope.draftPath(), '/saved');
+  reloaded.scope.S.workspaces = ['/other'];
+  reloaded.scope.S.sessions = [{ cwd: '/other' }];
+  assert.equal(reloaded.scope.draftPath(), null);
+});
+
+test('first send opens exactly once, and never sends after changed draft, folder, epoch or failed open', async () => {
+  for (const change of ['none', 'draft', 'folder', 'epoch', 'failure']) {
+    const f = firstChat();
+    const c = f.scope;
+    c.rememberPath('/saved');
+    const open = c.openRustSession;
+    c.updateConfigControls = () => {
+      f.fields.send.disabled = c.pending;
+    };
+    c.openRustSession = async (...args) => {
+      const result = await open(...args);
+      if (change === 'draft') c.draftRevision++;
+      if (change === 'folder') c.S.active.cwd = '/other';
+      if (change === 'epoch') c.S.active.epoch = 'replacement';
+      if (change === 'failure') throw new Error('failed');
+      return result;
+    };
+    const sending = Promise.all([c.startAndSend(), c.startAndSend()]);
+    if (change === 'failure') await assert.rejects(sending, /failed/);
+    else await sending;
+    assert.equal(f.scope.opens, 1);
+    assert.deepEqual(c.sent, change === 'none' ? ['first turn'] : []);
+    assert.equal(c.pending, false);
+  }
+});
+
+test('plus inherits the displayed workspace and returning to a live conversation follows its path', () => {
+  const f = firstChat();
+  f.scope.S.active = { cwd: '/other' };
+  f.scope.previewSession = { cwd: '/saved' };
+  f.scope.newChat();
+  assert.equal(f.scope.draftPath(), '/saved');
+  assert.equal(f.scope.composingNew, true);
+  assert.equal(f.scope.opens, 0);
+  f.scope.returnToLive(false);
+  f.scope.newChat();
+  assert.equal(f.scope.draftPath(), '/other');
+  assert.equal(f.scope.opens, 0);
 });

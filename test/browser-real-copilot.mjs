@@ -155,25 +155,19 @@ try {
     await waitFor("!location.hash && !!window.fixtureToken && !document.querySelector('#new-chat')?.disabled", 20000);
     if (setup.uiStart) {
       result.stage = 'open_session';
-      await evaluate(`window.confirm = () => true; document.querySelector('#new-chat').click();
+      await evaluate(`window.confirm = () => true; document.querySelector('#workspace-trigger').click();document.querySelector('#workspace-manual').click();
         document.querySelector('#workspace-path').value = ${JSON.stringify(setup.workspace)};
         document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
         document.querySelector('#workspace-form').requestSubmit()`);
       await waitFor("!document.querySelector('#workspace-dialog')?.open", 20000);
       result.workspace_added = true;
-      await evaluate("document.querySelector('#new-chat').click()");
+      await waitFor(`document.querySelector('#workspace-trigger').title === ${JSON.stringify(setup.workspace)}`, 20000);
+      await evaluate("document.querySelector('#rust-new-model').value = 'gpt-6-luna'");
+    } else
       await waitFor(
-        "document.querySelector('#new-dialog')?.open && !!document.querySelector('#new-cwd')?.value",
-        20000
+        "document.querySelector('#run-indicator')?.classList.contains('online') && document.querySelector('#run-status')?.textContent === '入力待ち'",
+        30000
       );
-      await evaluate(
-        "document.querySelector('#new-options').open = true; document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()"
-      );
-    }
-    await waitFor(
-      "!document.querySelector('#new-dialog')?.open && document.querySelector('#run-indicator')?.classList.contains('online') && document.querySelector('#run-status')?.textContent === '入力待ち'",
-      30000
-    );
   } else {
     await waitFor(
       "!location.hash && document.querySelector('#connection')?.textContent === '接続中' && !document.querySelector('#send')?.disabled",
@@ -241,18 +235,22 @@ try {
       result.diff_visible = true;
 
       result.stage = 'second_workspace';
-      await evaluate(`document.querySelector('#rail-workspace').click();
+      await evaluate(`document.querySelector('#new-chat').click();document.querySelector('#workspace-trigger').click();document.querySelector('#workspace-manual').click();
         document.querySelector('#workspace-path').value = ${JSON.stringify(setup.workspaceTwo)};
         document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
         document.querySelector('#workspace-form').requestSubmit()`);
       await waitFor("!document.querySelector('#workspace-dialog')?.open", 20000);
-      await evaluate("document.querySelector('#new-chat').click()");
       await waitFor(
-        `document.querySelector('#new-dialog')?.open && [...document.querySelector('#new-cwd').options].some(option => option.value === ${JSON.stringify(setup.workspaceTwo)})`,
+        `document.querySelector('#workspace-trigger').title === ${JSON.stringify(setup.workspaceTwo)}`,
         20000
       );
-      await evaluate(`document.querySelector('#new-cwd').value = ${JSON.stringify(setup.workspaceTwo)};
-        document.querySelector('#new-options').open = true; document.querySelector('#rust-new-model').value = 'gpt-6-luna'; document.querySelector('#new-form').requestSubmit()`);
+      // Switch the live peer without spending a second paid turn.
+      assert.equal(
+        await evaluate(
+          `(async () => (await fetch('/api/open',{method:'POST',headers:{'X-Copilot-Local-Token':window.fixtureToken,'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify({ target: { sessionId: first.sessionId, epoch: first.epoch }, cwd: setup.workspaceTwo, context: 'inherit', model: 'gpt-6-luna' })})})).ok)()`
+        ),
+        true
+      );
       await waitFor(
         `(async () => {
         const token = window.fixtureToken;

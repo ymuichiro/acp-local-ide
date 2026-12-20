@@ -123,8 +123,6 @@ h1 { font-size: 14px; font-weight: 610; letter-spacing: -.25px; margin: 0; overf
 .loading-spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--line-strong); border-radius: 50%; animation: loading-rotate .8s linear infinite; }
 @keyframes loading-rotate { to { transform: rotate(360deg); } }
 .messages { width: 100%; max-width: 840px; margin: 0 auto; padding: 20px 24px; }
-.welcome { display: flex; align-items: center; justify-content: center; margin: max(58px, 17vh) auto 0; padding: 24px; }
-.welcome-new { gap: 7px; }
 .message { min-width: 0; margin: 0 0 12px; }
 .copy-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; margin-left: auto; color: var(--muted); border-radius: 8px; flex-shrink: 0; }
 .copy-button .i { width: 16px; height: 16px; }
@@ -321,7 +319,6 @@ dialog input:focus, dialog select:focus { outline: 1px solid var(--focus); }
 .compact-form summary { cursor: pointer; padding: 8px 0; font-size: 13px; }
 .compact-form details { margin-top: 10px; }
 .compact-form details label:not(.check-label) { margin-top: 6px; }
-#new-form .check-label { margin-top: 8px; }
 .workspace-location, .export-fields, .session-links, .management-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .workspace-location #workspace-path { min-width: 0; flex: 1 1 160px; }
 .export-fields > div { min-width: 0; flex: 1 1 145px; }
@@ -679,9 +676,10 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 
 /* The summary sits outside the input. Its panel does not resize the transcript. */
 .composer-area > .config-bar { display: flex; align-items: center; gap: 4px; max-width: 840px; margin-inline: auto; padding-top: 3px; }
-.composer-area > .config-bar:not(:has(> :not([hidden]))) { display: none; }
-#config-toggle {
-  margin-inline-start: auto;
+.composer-area > .config-bar:not(:has(> button:not([hidden]))) { display: none; }
+#config-toggle, #new-settings { margin-inline-start: auto; }
+#workspace-trigger, #config-toggle, #new-settings {
+  min-width: 0;
   max-width: 100%;
   min-height: 28px;
   padding: 3px 7px;
@@ -693,7 +691,39 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#config-toggle:hover, #config-toggle[aria-expanded="true"] { color: var(--ink); background: var(--selected); }
+#workspace-trigger { display: flex; align-items: center; gap: 5px; max-width: 55%; }
+#workspace-trigger .i, #workspace-open .i { width: 14px; height: 14px; }
+#workspace-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#workspace-menu, #new-options {
+  inset: auto;
+  margin: 0;
+  width: min(286px, calc(100dvw - 16px));
+  max-height: min(360px, calc(100dvh - 64px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border-radius: 13px;
+  color: var(--ink);
+  font: 13px/1.45 var(--body);
+}
+#workspace-menu button {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+#workspace-menu button:focus-visible { outline-offset: -2px; }
+#workspace-list:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }
+#workspace-open { display: flex; gap: 6px; align-items: center; }
+#new-options { padding: 14px; }
+#new-options:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#new-options label:not(:first-child) { margin-top: 6px; }
+#workspace-menu button:is(:hover, [aria-pressed="true"]),
+:is(#workspace-trigger, #new-settings, #config-toggle):enabled:hover,
+#workspace-trigger:has(+ :popover-open), #new-settings:has(+ :popover-open),
+#config-toggle[aria-expanded="true"] { color: var(--ink); background: var(--selected); }
 /* The category menu stays anchored even when its options are taller. */
 #config-panel {
   --config-right: 12px;
@@ -763,7 +793,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 :is(.rail .icon, .header-actions .icon, .config-category, #config-toggle)[aria-expanded="true"],
 .session-entry:has(.session-row.active), .goal-row.selected, .tab.active,
 :is(.command-item, .palette-item)[aria-selected="true"],
-:is(.filter-tabs, .notification-preferences) button[aria-pressed="true"] {
+:is(.filter-tabs, .notification-preferences, #workspace-list) button[aria-pressed="true"] {
   box-shadow: var(--selection-edge, none);
   @media (forced-colors: active) {
     &:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }

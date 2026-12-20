@@ -1,6 +1,6 @@
 // Isolated Chrome, Rust server and synthetic ACP; no external model request.
 import assert from 'node:assert/strict';
-import { previewSavedConversation } from './browser-history-actions.mjs';
+import { previewSavedConversation, selectWorkspace, sendFirstMessage } from './browser-history-actions.mjs';
 import { createFixtureTrust, openFixture, submitFixtureLogin } from './browser-https.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -618,8 +618,7 @@ try {
       const before = await evaluate(`(async () => (await (await fetch('/api/state', {headers:{
         'X-Copilot-Local-Token':window.fixtureToken}})).json()).active)()`);
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
-      await evaluate("document.querySelector('#new-form').requestSubmit()");
+      await evaluate(sendFirstMessage);
       await waitFor(`(async () => {
         const state = await (await fetch('/api/state', {headers:{'X-Copilot-Local-Token':window.fixtureToken}})).json();
         return state.active?.sessionId !== ${JSON.stringify(before.sessionId)} && state.phase === 'idle';
@@ -747,17 +746,12 @@ try {
       // SQLite history remains. Start elsewhere to verify workspace selection.
       await waitFor("!document.querySelector('#new-chat').disabled && !document.querySelector('#error-dialog').open");
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
-      const otherWorkspace = await evaluate(`(() => {
-        const choice = [...document.querySelector('#new-cwd').options].find(option => option.value.endsWith('/other-project'));
-        document.querySelector('#new-cwd').value = choice.value;
-        document.querySelector('#new-form').requestSubmit();
-        return choice.value;
-      })()`);
+      const otherWorkspace = await selectWorkspace(evaluate, waitFor, '/other-project');
+      await evaluate(sendFirstMessage);
       const stateRequest =
         "await (await fetch('/api/state', {headers:{'X-Copilot-Local-Token':window.fixtureToken}})).json()";
       await waitFor(`(async () => { const state = ${stateRequest};
-        return state.active?.cwd === ${JSON.stringify(otherWorkspace)} && state.phase === 'idle' && !document.querySelector('#new-dialog').open;
+return state.active?.cwd === ${JSON.stringify(otherWorkspace)} && state.phase === 'idle';
       })()`);
       const sessionFile = path.join(temp, `sessions-${mode}.json`);
       const sessions = JSON.parse(await fs.readFile(sessionFile, 'utf8'));
@@ -775,16 +769,16 @@ try {
       );
       assert.equal(await evaluate('window.syntheticOpens'), opensBeforeFailure + 1);
       await evaluate("document.querySelector('#reopen-workspace').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
-      assert.equal(await evaluate("document.querySelector('#new-cwd').value"), before.cwd);
+      await waitFor("!document.querySelector('#prompt').disabled");
+      assert.equal(await evaluate("document.querySelector('#workspace-trigger').title"), before.cwd);
       assert.equal(await evaluate("document.querySelector('#rust-request-yolo').checked"), false);
       assert.equal(await evaluate('window.syntheticOpens'), opensBeforeFailure + 1);
-      await evaluate("document.querySelector('#new-form').requestSubmit()");
+      await evaluate(sendFirstMessage);
       await waitFor(`(async () => { const state = ${stateRequest};
         return state.active?.cwd === ${JSON.stringify(before.cwd)} && state.active?.sessionId !== ${JSON.stringify(before.sessionId)} && state.phase === 'idle' &&
           state.sessions.some(row => row.id === ${before.rowId});
       })()`);
-      await waitFor("!document.querySelector('#new-dialog').open && !document.querySelector('#error-dialog').open");
+      await waitFor("!document.querySelector('#error-dialog').open");
       assert.equal(await evaluate('window.syntheticOpens'), opensBeforeFailure + 2);
     }
     fixture.stdin.end('\n');

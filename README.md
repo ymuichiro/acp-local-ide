@@ -16,7 +16,7 @@ Apple シリコン搭載の Mac、Google Chrome、[インストールと認証�
    "$HOME/Applications/ACP Local IDE.app/Contents/MacOS/acp-local-ide-app" setup
    ```
 
-4. Finder でアプリを開き、Chrome でログインして作業フォルダーを選びます。
+4. Finder でアプリを開き、Chrome でログインします。入力欄の下で作業フォルダーを選び、最初のメッセージを送ると会話が始まります。
 
 会話と設定は Mac に保存されます。指示やファイルの内容は、CLI の設定やモデルに応じて外部へ送られる場合があります。
 

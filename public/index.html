@@ -70,7 +70,6 @@
       </section>
       <div class="conversation-viewport">
       <section id="chat-scroll" class="chat-scroll" tabindex="-1" aria-label="会話">
-        <div id="welcome" class="welcome"><button id="welcome-new" class="primary welcome-new" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span data-t="newChat"></span></button></div>
         <button id="load-older" class="icon history-more" title="以前のメッセージを表示" aria-label="以前のメッセージを表示" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><div id="messages" class="messages"></div>
       </section>
       <div id="session-loading" class="session-loading" role="status" aria-live="polite" aria-atomic="true" hidden>
@@ -99,6 +98,20 @@
         </div>
         <div class="config-bar">
           <button id="return-live" class="icon" title="実行中の会話に戻る" aria-label="実行中の会話に戻る" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><button id="resume-view" class="icon" title="この会話を再開" aria-label="この会話を再開" hidden><svg class="i"><use href="#i-send"/></svg></button>
+          <button id="workspace-trigger" type="button" popovertarget="workspace-menu" aria-haspopup="dialog">
+            <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>
+            <span id="workspace-label">フォルダーを選択</span>
+            <svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </button>
+          <div id="workspace-menu" class="glass" popover="auto" role="dialog" aria-label="作業フォルダー">
+            <div id="workspace-list"></div>
+            <button id="workspace-open" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>フォルダーを開く…</button>
+            <button id="workspace-manual" type="button">絶対パスを入力…</button>
+          </div>
+          <button id="new-settings" type="button" popovertarget="new-options" aria-haspopup="dialog">CLI設定を継承</button>
+          <div id="new-options" class="glass" popover="auto" role="dialog" aria-label="新しい会話の設定">
+            <label for="new-context" data-t="initialContext"></label><select id="new-context"><option value="inherit" data-t="inheritContext"></option><option value="default" data-t="defaultContext"></option><option value="long_context" data-t="longContext"></option></select>
+          </div>
           <button id="config-toggle" type="button" aria-haspopup="dialog" aria-controls="config-panel" aria-expanded="false" hidden></button>
           <section id="config-panel" class="floating" role="dialog" aria-label="会話の設定" hidden inert>
             <div id="config-sources" hidden>
@@ -202,7 +215,6 @@
     <div id="palette-results" class="palette-results" role="listbox"></div>
   </dialog>
   <dialog class="glass form-dialog" id="setup-elicitation-dialog" aria-labelledby="setup-elicitation-title"><h2 id="setup-elicitation-title">エージェントからの質問</h2><div id="setup-elicitation-tray"></div></dialog>
-  <dialog class="glass form-dialog compact-form" id="new-dialog" aria-labelledby="new-dialog-title"><form id="new-form" method="dialog"><div class="dialog-heading"><h2 id="new-dialog-title" data-t="newChat"></h2><button type="button" class="icon" data-close="new-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="new-cwd" data-t="workingDirectory"></label><select id="new-cwd" required></select><details id="new-options"><summary>モデルとコンテキスト</summary><label for="new-context" data-t="initialContext"></label><select id="new-context"><option value="inherit" data-t="inheritContext"></option><option value="default" data-t="defaultContext"></option><option value="long_context" data-t="longContext"></option></select></details><div class="dialog-actions"><button type="button" data-close="new-dialog" class="subtle" data-t="cancel"></button><button type="submit" class="primary" data-t="startSession"></button></div></form></dialog>
   <dialog class="glass form-dialog compact-form" id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form" method="dialog"><div class="dialog-heading"><h2 id="workspace-dialog-title" data-t="addWorkspace"></h2><button type="button" class="icon" data-close="workspace-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="workspace-path" data-t="absolutePath"></label><div class="workspace-location"><input id="workspace-path" placeholder="/path/to/project" required spellcheck="false"><button type="button" id="workspace-picker" class="subtle" hidden aria-label="フォルダーを選択">参照…</button></div><div class="dialog-actions"><button type="button" data-close="workspace-dialog" class="subtle" data-t="cancel"></button><button type="submit" class="primary" data-t="add"></button></div></form></dialog>
   <dialog class="glass form-dialog compact-form" id="manage-dialog" aria-labelledby="manage-heading"><form id="manage-form" method="dialog"><div class="dialog-heading"><h2 id="manage-heading" data-t="manageSession"></h2><button type="button" class="icon" data-close="manage-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="session-alias" data-t="displayName"></label><input id="session-alias" maxlength="200"><div class="session-links"><button type="button" class="subtle rust-preview-history" id="manage-preview">保存履歴を閲覧</button><button type="button" id="manage-saved-replays" class="subtle">保存した再生を開く</button><button type="button" id="archive-session" class="subtle" data-t="archive"></button></div><details id="manage-details"><summary>会話の詳細と削除</summary><p id="session-identity" class="muted path"></p><div class="management-actions"><button type="button" id="delete-session" class="danger" data-t="deleteCliSession"></button></div></details><div class="dialog-actions"><button type="button" data-close="manage-dialog" class="subtle" data-t="cancel"></button><button type="submit" class="primary" data-t="save"></button></div></form></dialog>
   <dialog class="glass form-dialog compact-form" id="export-dialog" aria-labelledby="export-dialog-title"><form id="export-form" method="dialog"><div class="dialog-heading"><h2 id="export-dialog-title" data-t="exportLogs"></h2><button type="button" class="icon" data-close="export-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><div class="export-fields"><div><label for="export-scope" data-t="exportScope"></label><select id="export-scope"><option value="current" data-t="currentSession"></option><option value="all" data-t="allSessions"></option></select></div><div><label for="export-format" data-t="format"></label><select id="export-format"><option value="jsonl">JSONL</option><option value="markdown">Markdown</option></select></div></div><label class="check-label" hidden><input id="export-cli" type="checkbox" disabled><span data-t="includeCliEvents"></span></label><div class="dialog-actions"><button type="button" data-close="export-dialog" class="subtle" data-t="cancel"></button><button type="submit" class="primary" data-t="download"></button></div></form>

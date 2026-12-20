@@ -315,7 +315,30 @@ let diffRequest = 0;
 let untrackedRequest = 0;
 let diffController;
 const imageUrls = new Map();
-const viewed = () => previewSession ?? S.active;
+let composingNew = false;
+const firstDraft = Symbol('new conversation');
+const viewed = () => previewSession ?? (composingNew ? null : S.active);
+const workspaceKey = 'acp-last-workspace';
+let preferredPath;
+try {
+  preferredPath = localStorage.getItem(workspaceKey);
+} catch {
+  /* Storage is optional. */
+}
+function rememberPath(path) {
+  if (!path) return;
+  preferredPath = path;
+  try {
+    localStorage.setItem(workspaceKey, path);
+  } catch {
+    /* Keep the selection in memory. */
+  }
+}
+function draftPath() {
+  if (preferredPath) return S.workspaces.includes(preferredPath) ? preferredPath : null;
+  const last = S.sessions.find((row) => !row.deleted && S.workspaces.includes(row.cwd));
+  return last?.cwd ?? null;
+}
 function rustActiveTarget(active) {
   if (!active || active.agentProfileId === undefined || active.rowId === undefined)
     throw new Error('会話の対象を確認できません。');
@@ -522,8 +545,7 @@ function el(tag, className = '', text) {
   modelInput.autocomplete = 'off';
   modelInput.maxLength = 256;
   modelInput.placeholder = '例: gpt-6-luna';
-  $('new-context').after(modelLabel, modelInput);
-  $('new-options').after(yoloLabel);
+  $('new-options').append(modelLabel, modelInput, yoloLabel);
   const yoloResume = el('button', 'subtle', '全許可を要求して再開');
   yoloResume.id = 'rust-resume-yolo';
   yoloResume.type = 'button';
@@ -1006,7 +1028,7 @@ function pruneImages() {
 }
 function syncDraft() {
   syncRustGoalContext();
-  const id = sessionIdentity(viewed());
+  const id = viewed() ? sessionIdentity(viewed()) : firstDraft;
   if (id === selectedDraft) return;
   draftGeneration++;
   clearRustMentions();
@@ -1073,7 +1095,7 @@ function clearSubmittedDraft(submission) {
 }
 
 function currentRustGoalScope() {
-  if (!S.active || previewSession) return null;
+  if (composingNew || !S.active || previewSession) return null;
   const workspace = rustWorkspaces.find((row) => row.path === S.active.cwd);
   if (!workspace) return null;
   const identity = sessionIdentity(S.active),
@@ -1503,8 +1525,8 @@ async function deleteGoal() {
   return deleteRustGoal();
 }
 function renderAcpPlan() {
-  const plan = previewSession ? null : S.active?.plan;
-  const invalid = !previewSession && S.active?.planInvalid === true;
+  const plan = previewSession ? null : viewed()?.plan;
+  const invalid = !previewSession && viewed()?.planInvalid === true;
   const entries = Array.isArray(plan) ? plan : [];
   $('acp-plan').hidden = !entries.length && !invalid;
   if (!entries.length && !invalid) return;
@@ -1575,6 +1597,7 @@ function renderAttachments() {
 async function attachFiles(files) {
   if (!files.length) return;
   if (
+    composingNew ||
     previewSession ||
     imageReading ||
     pending ||
@@ -1950,17 +1973,19 @@ function updateConfigControls() {
     !online ||
     S.phase !== 'idle' ||
     !S.connected;
-  const queueMode = canQueuePrompt();
+  const queueMode = !!viewed() && canQueuePrompt();
   const canCompose =
-    !previewSession &&
-    !pending &&
-    !imageReading &&
-    online &&
-    S.connected &&
-    !!S.active &&
-    (S.phase === 'idle' || queueMode);
+    (!viewed() && online && !pending && !queuedPromptRequest && ['idle', 'offline'].includes(S.phase)) ||
+    (!!viewed() &&
+      !previewSession &&
+      !pending &&
+      !imageReading &&
+      online &&
+      S.connected &&
+      !!S.active &&
+      (S.phase === 'idle' || queueMode));
   updateRustConfigControls(busy);
-  $('prompt').readOnly = !!previewSession;
+  $('prompt').readOnly = !!previewSession || (pending && !viewed());
   $('return-live').hidden = !previewSession;
   $('resume-view').hidden = !previewSession;
   $('resume-view').disabled = pending || !online || !['idle', 'offline'].includes(S.phase);
@@ -1973,8 +1998,8 @@ function updateConfigControls() {
   $('send').title = queueMode ? 'キューに追加' : T.send;
   $('send').setAttribute('aria-label', $('send').title);
   $('send-queue-label').hidden = !queueMode;
-  $('attach-image').disabled = !canCompose || !imageSupported();
-  $('import-goal').disabled = !S.active || !!previewSession;
+  $('attach-image').disabled = !viewed() || !canCompose || !imageSupported();
+  $('import-goal').disabled = !viewed() || !!previewSession;
   const stop = $('stop');
   const hideStop = !!previewSession || S.phase !== 'running';
   const sameStopView =
@@ -2000,7 +2025,7 @@ function updateConfigControls() {
   $('run-indicator').title = $('run-status').textContent;
   $('refresh-sessions').disabled = !online;
   $('new-chat').disabled = pending || !!queuedPromptRequest || !online || !['idle', 'offline'].includes(S.phase);
-  $('welcome-new').disabled = $('new-chat').disabled;
+  renderWorkspace();
   $('connect').disabled = pending || !online || !['idle', 'offline'].includes(S.phase);
   $('export-current').hidden = !viewed();
   if (rustDiscoveryScope && !rustDiscoveryCurrent(rustDiscoveryScope))
@@ -2431,7 +2456,7 @@ function syncConfigSummary() {
       else button.removeAttribute(attribute);
     }
   }
-  trigger.hidden = !labels.length;
+  trigger.hidden = !labels.length || composingNew;
   const summary = labels.join(' · ');
   if (trigger.textContent !== summary) {
     trigger.textContent = summary;
@@ -2947,14 +2972,14 @@ function renderHeader() {
   if (rustReplayWarning) {
     rustReplayViewer.refresh();
     rustReplayLibrary.refresh();
-    rustReplayWarning.hidden = !!previewSession || !S.active?.agentReplayNotMerged;
+    rustReplayWarning.hidden = !!previewSession || !row?.agentReplayNotMerged;
     rustReplayButton.disabled = !online || rustReplayWarning.hidden;
     rustReplayStore.disabled = !online || rustReplayWarning.hidden || rustReplayStoreBusy;
     rustReplayView.disabled = !online || rustReplayWarning.hidden;
     rustReplayCompare.disabled = !online || rustReplayWarning.hidden || rustReplayCompareBusy;
     rustReplayRecover.disabled = !online || rustReplayWarning.hidden || rustReplayRecoverBusy || S.phase !== 'idle';
   }
-  const workspacePath = row?.cwd ?? S.workspaces[0];
+  const workspacePath = row?.cwd ?? draftPath();
   $('workspace-name').textContent = workspaceCaption(workspacePath);
   $('workspace-name').title = workspacePath ?? '';
   const savedHeading = row ? findSessionForReference(S.sessions, row) : null;
@@ -2967,14 +2992,14 @@ function renderHeader() {
   $('connect').title = S.active ? T.reconnect : T.connect;
   $('connect').setAttribute('aria-label', $('connect').title);
   $('diff-toggle').classList.toggle('is-active', inspector);
-  const active = S.active,
+  const active = previewSession ? null : row,
     requested = active?.yoloRequested;
   const unknown = active && typeof requested !== 'boolean';
   $('yolo-badge').hidden = !active || requested === false;
   $('yolo-badge').textContent = unknown ? '許可状態不明' : 'YOLO要求';
   $('yolo-badge').title = unknown ? 'CLI の全許可要求を確認できません。' : 'CLI 全許可要求';
   $('connect').hidden = S.connected && S.phase !== 'offline';
-  $('welcome').hidden = !!viewed();
+
   renderLiveStatus();
 }
 
@@ -4011,32 +4036,56 @@ function openDialog(id) {
   showModal($(id), restore);
   if (id === 'workspace-dialog') workspaceIntentGeneration++;
 }
+function renderWorkspace() {
+  const path = viewed()?.cwd ?? draftPath();
+  const trigger = $('workspace-trigger');
+  trigger.title = path || 'フォルダーを選択';
+  $('workspace-label').textContent = path ? workspaceCaption(path) : 'フォルダーを選択';
+  trigger.disabled = $('new-chat').disabled;
+  $('new-settings').hidden = !!viewed();
+  $('new-settings').disabled = trigger.disabled;
+  if (viewed() || trigger.disabled) $('new-options').hidePopover();
+  if (trigger.disabled) $('workspace-menu').hidePopover();
+}
+function placePopover(panel, trigger) {
+  const box = trigger.getBoundingClientRect();
+  panel.style.left = Math.max(8, Math.min(box.left, innerWidth - panel.offsetWidth - 8)) + 'px';
+  panel.style.maxHeight = Math.min(360, Math.max(96, box.top - 14)) + 'px';
+  panel.style.bottom = Math.min(innerHeight - box.top + 6, innerHeight - panel.offsetHeight - 8) + 'px';
+}
 function newChat(preferredWorkspace = null) {
-  if (pending || !['idle', 'offline'].includes(S.phase)) return;
-  if (!S.workspaces.length) {
-    openDialog('workspace-dialog');
-    return;
-  }
-  viewIntentGeneration++;
-  const paths = [...new Set(S.workspaces.filter(Boolean))];
-  const selected = paths.includes(preferredWorkspace)
-    ? preferredWorkspace
-    : paths.includes(S.active?.cwd)
-      ? S.active.cwd
-      : paths[0];
-  selectOptions(
-    $('new-cwd'),
-    paths.map((p) => ({ value: p, name: p })),
-    selected,
-    ''
-  );
+  if ($('new-chat').disabled) return;
+  $('new-options').hidePopover();
+  $('workspace-menu').hidePopover();
+  const path = preferredWorkspace || viewed()?.cwd || draftPath();
+  rememberPath(path);
   $('rust-request-yolo').checked = false;
   $('rust-new-model').value = '';
   $('new-context').value = S.active?.requestedContext ?? 'inherit';
-  $('new-options').open = $('new-context').value !== 'inherit';
-  openDialog('new-dialog');
+  summarizeStartup();
+  returnToLive(true);
 }
-
+function summarizeStartup() {
+  $('new-settings').textContent = [
+    $('rust-new-model').value.trim() || 'CLI設定を継承',
+    $('new-context').value !== 'inherit' ? $('new-context').selectedOptions[0]?.textContent : '',
+    $('rust-request-yolo').checked ? '全許可を要求' : ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+function choosePath(path) {
+  if (!S.workspaces.includes(path) || $('workspace-trigger').disabled) return;
+  if (viewed() && path !== viewed().cwd) newChat(path);
+  else {
+    if (!viewed()) composingNew = true;
+    workspaceIntentGeneration++;
+    rememberPath(path);
+    renderHeader();
+    renderWorkspace();
+    revealConversation();
+  }
+}
 function revealConversation() {
   closeFloating(false);
   if (inspector && (matchMedia('(max-width: 1000px)').matches || $('shell').classList.contains('inspector-expanded')))
@@ -4087,7 +4136,9 @@ function rustSavedHistoryCurrent(row) {
   const match = findSessionForReference(S.sessions, row);
   return !!match && !match.deleted && match.cwd === row.cwd && sessionIdentity(match) === sessionIdentity(row);
 }
-function returnToLive() {
+function returnToLive(asNew = false) {
+  composingNew = asNew === true;
+  if (!composingNew) rememberPath(S.active?.cwd);
   viewIntentGeneration++;
   cancelSessionLoading();
   viewRequest++;
@@ -4243,8 +4294,8 @@ async function openRustSession(
       (yoloRequested &&
         (intent !== viewIntentGeneration ||
           (!saved &&
-            (!$('new-dialog').open ||
-              $('new-cwd').value !== destination.cwd ||
+            (!!viewed() ||
+              draftPath() !== destination.cwd ||
               $('new-context').value !== context ||
               requestedStartupModel($('rust-new-model').value) !== requestedModel)))) ||
       activeGeneration !== rustActiveGeneration ||
@@ -4359,9 +4410,13 @@ async function openRustSession(
         displayedError = null;
         errorDialog.close();
       }
+      if (!saved && selectedDraft === firstDraft) {
+        drafts.delete(firstDraft);
+        selectedDraft = sessionIdentity(S.active);
+      }
       returnToLive();
     }
-    return { followed };
+    return { followed, opened };
   }
   throw new Error('作業場所を再確認してください。');
 }
@@ -4378,7 +4433,7 @@ async function resumeRustSession(row, yoloRequested = false, requestedModel = nu
     sessionIdentity(S.active) === identity &&
     S.active.cwd === row.cwd
   ) {
-    if (previewSession || pendingPreviewTarget) returnToLive();
+    if (composingNew || previewSession || pendingPreviewTarget) returnToLive();
     else revealConversation();
     return;
   }
@@ -4667,7 +4722,49 @@ async function setConfig(event) {
   }
 }
 
+async function startAndSend() {
+  if ($('send').disabled) return;
+  if ($('prompt').value.trim() === '/new') {
+    $('prompt').value = '';
+    fitPromptRows();
+    newChat();
+    return;
+  }
+  const cwd = draftPath();
+  if (!cwd) {
+    $('workspace-menu').showPopover();
+    return;
+  }
+  const revision = draftRevision;
+  const text = $('prompt').value;
+  const context = $('new-context').value;
+  const requestedModel = requestedStartupModel($('rust-new-model').value);
+  const yolo = $('rust-request-yolo').checked;
+  $('rust-request-yolo').checked = false;
+  summarizeStartup();
+  composingNew = true;
+  pending = true;
+  updateConfigControls();
+  try {
+    const result = await openRustSession({ cwd }, context, yolo, null, requestedModel);
+    if (
+      !result?.followed ||
+      S.active?.epoch !== result.opened.epoch ||
+      S.active?.sessionId !== result.opened.sessionId ||
+      S.active.cwd !== cwd ||
+      revision !== draftRevision ||
+      $('prompt').value !== text ||
+      !viewed()
+    )
+      return;
+  } finally {
+    pending = false;
+    updateConfigControls();
+  }
+  return sendPrompt();
+}
 async function sendPrompt() {
+  if (!viewed()) return startAndSend();
   if (
     previewSession ||
     pending ||
@@ -4841,7 +4938,7 @@ function commandMenu() {
   const commands = [
     ...new Map(
       [
-        ...(S.active?.commands ?? []).filter((c) => c && typeof c.name === 'string' && rustCommandAllowed(c.name)),
+        ...(viewed()?.commands ?? []).filter((c) => c && typeof c.name === 'string' && rustCommandAllowed(c.name)),
         ...local
       ].map((c) => [c.name, c])
     ).values()
@@ -4948,7 +5045,7 @@ function renderRustReferences() {
 }
 
 function rustMentionScope() {
-  if (!online || !S.connected || !S.active || previewSession || pending) return null;
+  if (composingNew || !online || !S.connected || !S.active || previewSession || pending) return null;
   const identity = sessionIdentity(S.active),
     target = rustActiveTarget(S.active),
     cwd = S.active.cwd;
@@ -5158,7 +5255,7 @@ function validateRustFile(file) {
 
 async function loadDiff() {
   invalidateDiff();
-  if (!S.active || previewSession) {
+  if (composingNew || !S.active || previewSession) {
     $('diff-note').textContent = previewSession ? '\u5c65\u6b74\u3092\u95b2\u89a7\u4e2d' : T.noSession;
     return;
   }
@@ -5741,7 +5838,7 @@ function updateExport() {
 }
 
 async function downloadAgentReplay() {
-  if (rustExportBusy || !online || previewSession || !S.active?.agentReplayNotMerged) return;
+  if (rustExportBusy || !online || previewSession || !viewed()?.agentReplayNotMerged) return;
   const active = S.active,
     identity = sessionIdentity(active),
     epoch = active.epoch,
@@ -5750,7 +5847,7 @@ async function downloadAgentReplay() {
     online &&
     token === credential &&
     !previewSession &&
-    !!S.active?.agentReplayNotMerged &&
+    !!viewed()?.agentReplayNotMerged &&
     S.active.epoch === epoch &&
     sessionIdentity(S.active) === identity;
   const check = () => {
@@ -5802,7 +5899,7 @@ async function downloadAgentReplay() {
 }
 
 async function storeAgentReplay() {
-  if (rustReplayStoreBusy || !online || previewSession || !S.active?.agentReplayNotMerged) return;
+  if (rustReplayStoreBusy || !online || previewSession || !viewed()?.agentReplayNotMerged) return;
   const active = S.active,
     identity = sessionIdentity(active),
     epoch = active.epoch,
@@ -5811,7 +5908,7 @@ async function storeAgentReplay() {
     online &&
     token === credential &&
     !previewSession &&
-    !!S.active?.agentReplayNotMerged &&
+    !!viewed()?.agentReplayNotMerged &&
     S.active.epoch === epoch &&
     sessionIdentity(S.active) === identity;
   rustReplayStoreBusy = true;
@@ -5873,7 +5970,7 @@ function openManagedReplayLibrary() {
 }
 
 async function compareAgentReplay() {
-  if (rustReplayCompareBusy || !online || previewSession || !S.active?.agentReplayNotMerged) return;
+  if (rustReplayCompareBusy || !online || previewSession || !viewed()?.agentReplayNotMerged) return;
   const active = S.active,
     identity = sessionIdentity(active),
     epoch = active.epoch,
@@ -5882,7 +5979,7 @@ async function compareAgentReplay() {
     online &&
     token === credential &&
     !previewSession &&
-    !!S.active?.agentReplayNotMerged &&
+    !!viewed()?.agentReplayNotMerged &&
     S.active.epoch === epoch &&
     sessionIdentity(S.active) === identity;
   rustReplayCompareBusy = true;
@@ -5905,7 +6002,7 @@ async function compareAgentReplay() {
 }
 
 async function recoverAgentReplay() {
-  if (rustReplayRecoverBusy || !online || previewSession || S.phase !== 'idle' || !S.active?.agentReplayNotMerged)
+  if (rustReplayRecoverBusy || !online || previewSession || S.phase !== 'idle' || !viewed()?.agentReplayNotMerged)
     return;
   const active = S.active,
     identity = sessionIdentity(active),
@@ -5916,7 +6013,7 @@ async function recoverAgentReplay() {
     token === credential &&
     !previewSession &&
     S.phase === 'idle' &&
-    !!S.active?.agentReplayNotMerged &&
+    !!viewed()?.agentReplayNotMerged &&
     S.active.epoch === epoch &&
     sessionIdentity(S.active) === identity;
   rustReplayRecoverBusy = true;
@@ -5947,7 +6044,7 @@ async function recoverAgentReplay() {
 }
 
 function viewAgentReplay() {
-  if (!online || previewSession || !S.active?.agentReplayNotMerged) return;
+  if (!online || previewSession || !viewed()?.agentReplayNotMerged) return;
   const active = S.active,
     identity = sessionIdentity(active),
     epoch = active.epoch,
@@ -5956,7 +6053,7 @@ function viewAgentReplay() {
     online &&
     token === credential &&
     !previewSession &&
-    !!S.active?.agentReplayNotMerged &&
+    !!viewed()?.agentReplayNotMerged &&
     S.active.epoch === epoch &&
     sessionIdentity(S.active) === identity;
   closeFloating(false);
@@ -6725,9 +6822,37 @@ $('load-older').addEventListener('click', guard(loadOlder));
 for (const button of document.querySelectorAll('[data-close]'))
   button.addEventListener('click', () => $(button.dataset.close).close());
 $('new-chat').addEventListener('click', () => newChat());
-$('welcome-new').addEventListener('click', () => newChat());
-$('new-dialog').addEventListener('close', () => {
-  if (!$('new-dialog').open) viewIntentGeneration++;
+$('new-options').addEventListener('input', summarizeStartup);
+$('workspace-menu').addEventListener('beforetoggle', (event) => {
+  if (event.newState !== 'open') return;
+  $('workspace-list').replaceChildren(
+    ...S.workspaces.map((path) => {
+      const button = el('button', '', workspaceCaption(path));
+      button.type = 'button';
+      button.title = path;
+      button.setAttribute('aria-pressed', String(path === (viewed()?.cwd ?? draftPath())));
+      button.addEventListener('click', () => {
+        $('workspace-menu').hidePopover();
+        choosePath(path);
+      });
+      return button;
+    })
+  );
+});
+for (const [panel, trigger] of [
+  ['workspace-menu', 'workspace-trigger'],
+  ['new-options', 'new-settings']
+]) {
+  const position = () => {
+    if ($(panel).matches(':popover-open')) placePopover($(panel), $(trigger));
+  };
+  $(panel).addEventListener('toggle', position);
+  window.addEventListener('resize', position);
+}
+$('workspace-manual').addEventListener('click', () => {
+  $('workspace-menu').hidePopover();
+  $('workspace-path').value = '';
+  openDialog('workspace-dialog');
 });
 $('export-dialog').addEventListener('close', () => {
   if (!$('export-dialog').open) exportIntentGeneration++;
@@ -6743,85 +6868,100 @@ $('workspace-path').addEventListener('input', () => {
   workspaceIntentGeneration++;
 });
 $('workspace-picker').hidden = false;
+async function registerWorkspace(path, current) {
+  const preview = await api('/api/workspaces/preview', { path });
+  if (!current()) throw new Error('入力または接続が変わったため、作業場所の追加を中止しました。');
+  if (
+    preview?.displayPath !== path ||
+    typeof preview.canonicalPath !== 'string' ||
+    !preview.canonicalPath ||
+    typeof preview.dev !== 'string' ||
+    !/^\d{1,20}$/.test(preview.dev) ||
+    typeof preview.ino !== 'string' ||
+    !/^\d{1,20}$/.test(preview.ino)
+  ) {
+    throw new Error('作業場所の実体を確認できません。');
+  }
+  if (!confirm(`指定した作業場所: ${path}\n実際の場所: ${preview.canonicalPath}\n\nこの作業場所を追加しますか?`))
+    return;
+  if (!current()) throw new Error('入力または接続が変わったため、作業場所の追加を中止しました。');
+  try {
+    await api('/api/workspaces', { path, confirmation: preview });
+  } catch (error) {
+    if (!error.status) throw new Error('作業場所の追加結果を確認できません。一覧を確認してください。');
+    throw error;
+  }
+  const credential = token;
+  await refreshRustLists(credential, () => online && token === credential);
+  if (current()) {
+    if ($('workspace-dialog').open) $('workspace-dialog').close();
+    choosePath(preview.canonicalPath);
+    toast(T.saved);
+  }
+}
+async function pickWorkspace(direct) {
+  if (workspaceBusy) return;
+  if (direct) $('workspace-menu').hidePopover();
+  const intent = workspaceIntentGeneration;
+  const view = viewIntentGeneration;
+  const generation = rustActiveGeneration;
+  const credential = token;
+  const current = () =>
+    online &&
+    token === credential &&
+    intent === workspaceIntentGeneration &&
+    view === viewIntentGeneration &&
+    generation === rustActiveGeneration &&
+    !$('workspace-trigger').disabled;
+  workspaceBusy = true;
+  $('workspace-picker').disabled = true;
+  $('workspace-open').disabled = true;
+  try {
+    let picked = null;
+    await chooseWorkspaceFolder({
+      getContext: () => ({
+        online,
+        open: direct ? current() : $('workspace-dialog').open,
+        credential: token,
+        intent: workspaceIntentGeneration,
+        path: $('workspace-path').value
+      }),
+      request: async () => {
+        try {
+          return await api('/api/workspaces/pick', {});
+        } catch (error) {
+          if (error.status === 501 || error.status === 503)
+            throw new Error('フォルダー選択を使用できません。「絶対パスを入力…」を選んでください。');
+          throw error;
+        }
+      },
+      apply: (path) => {
+        picked = path;
+      }
+    });
+    if (!picked) return;
+    if (direct) {
+      if (current()) await registerWorkspace(picked, current);
+    } else {
+      $('workspace-path').value = picked;
+      workspaceIntentGeneration++;
+      $('workspace-path').focus();
+    }
+  } finally {
+    workspaceBusy = false;
+    $('workspace-picker').disabled = false;
+    $('workspace-open').disabled = false;
+  }
+}
 $('workspace-picker').addEventListener(
   'click',
-  guard(async () => {
-    if (workspaceBusy) return;
-    if (!online) throw new Error('接続後にフォルダーを選択してください。');
-    workspaceBusy = true;
-    $('workspace-picker').disabled = true;
-    try {
-      await chooseWorkspaceFolder({
-        getContext: () => ({
-          online,
-          open: $('workspace-dialog').open,
-          credential: token,
-          intent: workspaceIntentGeneration,
-          path: $('workspace-path').value
-        }),
-        request: async () => {
-          try {
-            return await api('/api/workspaces/pick', {});
-          } catch (error) {
-            if (error.status === 501 || error.status === 503)
-              throw new Error('フォルダー選択を使用できません。絶対パスを入力してください。');
-            throw error;
-          }
-        },
-        apply: (path) => {
-          $('workspace-path').value = path;
-          workspaceIntentGeneration++;
-          $('workspace-path').focus();
-        }
-      });
-    } finally {
-      workspaceBusy = false;
-      $('workspace-picker').disabled = false;
-    }
-  })
+  guard(() => pickWorkspace(false))
+);
+$('workspace-open').addEventListener(
+  'click',
+  guard(() => pickWorkspace(true))
 );
 $('add-workspace').addEventListener('click', () => openDialog('workspace-dialog'));
-$('new-form').addEventListener(
-  'submit',
-  guard(async (event) => {
-    event.preventDefault();
-    if (pending) return;
-    const dialog = $('new-dialog');
-    const startedWithDialogFocus = dialog.contains(document.activeElement);
-    pending = true;
-    updateConfigControls();
-    try {
-      const cwd = $('new-cwd').value,
-        context = $('new-context').value;
-      const requestedModel = requestedStartupModel($('rust-new-model').value);
-      const yoloRequested = $('rust-request-yolo').checked;
-      $('rust-request-yolo').checked = false;
-      if (!['inherit', 'default', 'long_context'].includes(context))
-        throw new Error('コンテキスト設定を確認できません。');
-      const result = await openRustSession({ cwd }, context, yoloRequested, null, requestedModel);
-      if (result?.followed && dialog.open) {
-        const focused = document.activeElement;
-        const prompt = $('prompt');
-        const focusInDialog = dialog.contains(focused);
-        const dialogOwnsFocus = focusInDialog || (startedWithDialogFocus && focused === document.body);
-        const focusPrompt =
-          dialogOwnsFocus &&
-          !previewSession &&
-          !prompt.disabled &&
-          prompt.getClientRects().length &&
-          !prompt.closest('[inert]');
-        // A successful handoff or a separate focus target takes precedence over the opener.
-        if (focusPrompt || (!focusInDialog && focused !== document.body)) dialogRestores.set(dialog, null);
-        dialog.close();
-        closeSidebar();
-        if (focusPrompt) prompt.focus({ preventScroll: true });
-      }
-    } finally {
-      pending = false;
-      updateConfigControls();
-    }
-  })
-);
 $('workspace-form').addEventListener(
   'submit',
   guard(async (event) => {
@@ -6836,34 +6976,7 @@ $('workspace-form').addEventListener(
       workspaceIntentGeneration === intent &&
       $('workspace-path').value === path;
     try {
-      const preview = await api('/api/workspaces/preview', { path });
-      if (!current()) throw new Error('入力または接続が変わったため、作業場所の追加を中止しました。');
-      if (
-        preview?.displayPath !== path ||
-        typeof preview.canonicalPath !== 'string' ||
-        !preview.canonicalPath ||
-        typeof preview.dev !== 'string' ||
-        !/^\d{1,20}$/.test(preview.dev) ||
-        typeof preview.ino !== 'string' ||
-        !/^\d{1,20}$/.test(preview.ino)
-      ) {
-        throw new Error('作業場所の実体を確認できません。');
-      }
-      if (!confirm(`指定した作業場所: ${path}\n実際の場所: ${preview.canonicalPath}\n\nこの作業場所を追加しますか?`))
-        return;
-      if (!current()) throw new Error('入力または接続が変わったため、作業場所の追加を中止しました。');
-      try {
-        await api('/api/workspaces', { path, confirmation: preview });
-      } catch (error) {
-        if (!error.status) throw new Error('作業場所の追加結果を確認できません。一覧を確認してください。');
-        throw error;
-      }
-      const credential = token;
-      await refreshRustLists(credential, () => online && token === credential);
-      if (current()) {
-        $('workspace-dialog').close();
-        toast(T.saved);
-      }
+      await registerWorkspace(path, current);
     } finally {
       workspaceBusy = false;
     }
@@ -6906,6 +7019,7 @@ function fitPromptRows() {
   prompt.rows = Math.min(7, prompt.value.split('\n').length);
 }
 $('prompt').addEventListener('input', () => {
+  if (!viewed()) composingNew = true;
   draftRevision++;
   fitPromptRows();
   updateConfigControls();
@@ -7365,6 +7479,7 @@ document.addEventListener('selectionchange', () => {
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
   // Let the browser dismiss the open picker before its parent panel.
+  if (event.key === 'Escape' && document.querySelector(':popover-open')) return;
   if (event.key === 'Escape' && CSS.supports('selector(select:open)') && document.querySelector('select:open')) return;
   if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
     if (floating) {

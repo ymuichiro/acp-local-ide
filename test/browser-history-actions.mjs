@@ -28,3 +28,18 @@ export async function previewSavedConversation(evaluate, waitFor, { key, title }
   await evaluate(`${preview}.click()`);
   await waitFor("!document.querySelector('#manage-dialog').open", 20000);
 }
+
+// Synthetic peers only. Real Copilot probes must control their prompt budget.
+export const sendFirstMessage = `document.querySelector('#prompt').value = 'first turn';
+document.querySelector('#prompt').dispatchEvent(new Event('input', {bubbles:true}));
+document.querySelector('#send').click()`;
+
+export async function selectWorkspace(evaluate, waitFor, suffix) {
+  await evaluate("document.querySelector('#workspace-trigger').click()");
+  const choice = `[...document.querySelectorAll('#workspace-list button')].find(button => button.title.endsWith(${JSON.stringify(suffix)}))`;
+  await waitFor(`Boolean(${choice})`);
+  const path = await evaluate(`${choice}.title`);
+  await evaluate(`${choice}.click()`);
+  await waitFor(`document.querySelector('#workspace-trigger').title === ${JSON.stringify(path)}`);
+  return path;
+}

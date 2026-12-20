@@ -111,9 +111,13 @@ test('Composer symmetric padding and immediate session loading feedback are pres
   assert.match(js, /finally\s*\{\s*hideSessionLoading\(loading\);/);
 });
 
-test('New chat, workspace and export dialogs are named by their existing localized headings', () => {
+test('New chat starts inline with a folder picker', () => {
+  assert.doesNotMatch(html, /id="(?:welcome-new|new-dialog|new-form|new-cwd)"/);
+  assert.match(html, /id="workspace-trigger"[^>]+popovertarget="workspace-menu"/);
+  assert.match(html, /id="workspace-menu"[^>]*popover="auto"[\s\S]*?id="workspace-list"[\s\S]*?id="workspace-open"/);
+});
+test('Workspace and export dialogs are named by their existing localized headings', () => {
   for (const [dialogId, headingId, translationKey] of [
-    ['new-dialog', 'new-dialog-title', 'newChat'],
     ['workspace-dialog', 'workspace-dialog-title', 'addWorkspace'],
     ['export-dialog', 'export-dialog-title', 'exportLogs']
   ]) {
@@ -184,8 +188,9 @@ test('both views limit workspace file access to chat references and retain Git r
 
 test('Secondary dialog controls disclose details while permission and diagnostic choices stay reachable', () => {
   const details = (id) => html.match(new RegExp('<details id="' + id + '"[^>]*>([\\s\\S]*?)</details>'))?.[1] ?? '';
-  assert.match(details('new-options'), /id="new-context"/);
-  assert.match(js, /\$\('new-options'\)\.after\(yoloLabel\)/);
+  assert.match(html, /id="new-settings"[^>]+popovertarget="new-options"/);
+  assert.match(html, /id="new-options"[^>]*popover="auto"[\s\S]*?id="new-context"/);
+  assert.match(js, /rust-request-yolo/);
   assert.match(details('manage-details'), /id="session-identity"[\s\S]*id="delete-session"/);
   assert.doesNotMatch(details('manage-details'), /id="(?:archive-session|manage-preview|manage-saved-replays)"/);
   assert.match(html, /<label[^>]*hidden>\s*<input id="export-cli"[^>]*disabled/);

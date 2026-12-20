@@ -1,5 +1,6 @@
 // Optional macOS smoke test: isolated Chrome, temporary SQLite and a synthetic ACP peer.
 import assert from 'node:assert/strict';
+import { selectWorkspace, sendFirstMessage } from './browser-history-actions.mjs';
 import { fixtureTrust, openFixture, submitFixtureLogin } from './browser-https.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { X509Certificate, createHash } from 'node:crypto';
@@ -2334,24 +2335,20 @@ try {
         existingActive.rowId
       ]);
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor(
-        "document.querySelector('#new-dialog').open && document.querySelector('#new-cwd').options.length > 0"
-      );
+      await waitFor(`document.querySelector('#workspace-trigger').title === ${JSON.stringify(setup.workspace)}`);
       assert.equal(
         await evaluate(
           "document.querySelector('#rust-workspace-boundary, #rust-disconnect-note, #rust-new-model-help')"
         ),
         null
       );
+      await evaluate("document.querySelector('#new-settings').click()");
       assert.equal(await evaluate("!!document.querySelector('#rust-request-yolo').getClientRects().length"), true);
-      await evaluate("document.querySelector('#new-options').open = true");
       await waitFor("!!document.querySelector('#rust-new-model').getClientRects().length");
       const opensBeforeInvalidModel = await evaluate(
         "window.syntheticRequests.filter(request => request.path === '/api/open').length"
       );
-      await evaluate(
-        "document.querySelector('#rust-new-model').value = '--yolo'; document.querySelector('#new-form').requestSubmit()"
-      );
+      await evaluate(`document.querySelector('#rust-new-model').value = '--yolo'; ${sendFirstMessage}`);
       await waitFor(
         "document.querySelector('#error-dialog').open && document.querySelector('#error-message').textContent.includes('モデル ID')"
       );
@@ -2362,7 +2359,7 @@ try {
       await evaluate(`window.beforeModelConsent = window.confirm;
     window.confirm = () => { document.querySelector('#rust-new-model').value = 'changed-model'; return true; };
     document.querySelector('#rust-new-model').value = 'demo-sonnet'; document.querySelector('#rust-request-yolo').checked = true;
-    document.querySelector('#new-form').requestSubmit()`);
+    ${sendFirstMessage}`);
       await waitFor(
         "document.querySelector('#error-dialog').open && document.querySelector('#error-message').textContent.includes('開始を中止')"
       );
@@ -2374,14 +2371,12 @@ try {
         "window.confirm = window.beforeModelConsent; document.querySelector('#rust-request-yolo').checked = false"
       );
       await evaluate(
-        "document.querySelector('#new-context').value = 'long_context'; document.querySelector('#rust-new-model').value = 'demo-sonnet'; document.querySelector('#new-form').requestSubmit()"
+        `document.querySelector('#new-context').value = 'long_context'; document.querySelector('#rust-new-model').value = 'demo-sonnet'; ${sendFirstMessage}`
       );
       await waitFor(
         `window.syntheticRequests.some(request => request.path === '/api/open' && JSON.parse(request.body).cwd === ${JSON.stringify(setup.workspace)})`
       );
-      await waitFor(
-        "!document.querySelector('#new-dialog').open && document.querySelector('#run-status').textContent === '入力待ち'"
-      );
+      await waitFor("document.querySelector('#run-status').textContent === '入力待ち'");
       const newRequest = await evaluate(
         "JSON.parse(window.syntheticRequests.findLast(request => request.path === '/api/open').body)"
       );
@@ -2520,7 +2515,7 @@ try {
       return response;
     };
     document.querySelector('#new-chat').click();
-    document.querySelector('#new-form').requestSubmit()`);
+    ${sendFirstMessage}`);
       await waitFor('window.heldOpen === true');
       await waitFor(
         `!!document.querySelector('.session-row:not(.active)') && document.querySelector('.session-row.active')?.dataset.sessionKey !== ${JSON.stringify(existingKey)}`
@@ -2538,7 +2533,7 @@ try {
         await evaluate("document.querySelector('#diff-output').textContent.includes('stale target review marker')"),
         false
       );
-      await evaluate(`document.querySelector('#new-dialog').close();
+      await evaluate(`
     [...document.querySelectorAll('.session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)}).click()`);
       await waitFor("!document.querySelector('#return-live').hidden");
       await evaluate('window.releaseOpen(); window.fetch = window.fetchBeforeHeldGoal');
@@ -2640,12 +2635,9 @@ try {
       assert.match(workspaceRequest.confirmation.dev, /^\d+$/);
       assert.match(workspaceRequest.confirmation.ino, /^\d+$/);
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor(
-        `Array.from(document.querySelector('#new-cwd').options).some(option => option.value === ${JSON.stringify(childWorkspace)})`
-      );
-      await evaluate(`document.querySelector('#new-cwd').value = ${JSON.stringify(childWorkspace)};
-    document.querySelector('#new-form').requestSubmit()`);
-      await waitFor(`(async () => !document.querySelector('#new-dialog').open &&
+      await selectWorkspace(evaluate, waitFor, childWorkspace);
+      await evaluate(sendFirstMessage);
+      await waitFor(`(async () => !!document.querySelector('#prompt').disabled &&
     (await (await fetch('/api/state', {headers:{'X-Copilot-Local-Token':window.fixtureToken}})).json()).active?.cwd === ${JSON.stringify(childWorkspace)})()`);
       const childActive = await evaluate(`(async () => {
     const token = window.fixtureToken;
@@ -2690,7 +2682,7 @@ try {
       return response;
     };
     window.openCountBeforeLoss = window.syntheticRequests.filter(request => request.path === '/api/open').length;
-    document.querySelector('#new-chat').click(); document.querySelector('#new-form').requestSubmit()`);
+    document.querySelector('#new-chat').click(); ${sendFirstMessage}`);
       await waitFor("document.querySelector('#error-message').textContent.includes('開始結果を確認できません')");
       assert.equal(
         await evaluate("window.syntheticRequests.filter(request => request.path === '/api/open').length"),
@@ -2698,7 +2690,7 @@ try {
       );
       await waitFor(`(async () => (await (await fetch('/api/state', {headers:{
     'X-Copilot-Local-Token':window.fixtureToken}})).json()).active?.rowId !== ${childActive.rowId})()`);
-      await evaluate("window.fetch = window.fetchBeforeLostOpen; document.querySelector('#new-dialog').close()");
+      await evaluate('window.fetch = window.fetchBeforeLostOpen');
       await waitFor(
         `!![...document.querySelectorAll('.session-row')].find(row => row.dataset.sessionKey === ${JSON.stringify(existingKey)})`
       );
@@ -3237,11 +3229,11 @@ try {
         'Isolated real Rust session shows an externally requested YOLO launch without claiming it was applied.'
       );
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
+      await waitFor("!document.querySelector('#prompt').disabled");
       assert.equal(await evaluate("document.querySelector('#rust-request-yolo').checked"), false);
       await evaluate(`window.yoloNewCount = window.syntheticRequests.filter(request => request.path === '/api/open').length;
     window.yoloNewConfirmation = ''; window.confirm = text => { window.yoloNewConfirmation = text; return false; };
-    document.querySelector('#rust-request-yolo').checked = true; document.querySelector('#new-form').requestSubmit()`);
+    document.querySelector('#rust-request-yolo').checked = true; ${sendFirstMessage}`);
       await waitFor("window.yoloNewConfirmation.includes('--yolo')");
       assert.match(await evaluate('window.yoloNewConfirmation'), /作業場所:.*確認なしで行われる可能性/s);
       assert.equal(
@@ -3249,25 +3241,23 @@ try {
         await evaluate('window.yoloNewCount')
       );
       assert.equal(await evaluate("document.querySelector('#rust-request-yolo').checked"), false);
-      await evaluate(`window.confirm = () => { document.querySelector('#new-dialog').close(); return true; };
-    document.querySelector('#rust-request-yolo').checked = true; document.querySelector('#new-form').requestSubmit()`);
+      await evaluate(`window.confirm = () => { document.querySelector('#rust-new-model').value = 'changed-model'; return true; };
+    document.querySelector('#rust-request-yolo').checked = true; ${sendFirstMessage}`);
       await waitFor("document.querySelector('#error-message').textContent.includes('開始を中止')");
       assert.equal(
         await evaluate("window.syntheticRequests.filter(request => request.path === '/api/open').length"),
         await evaluate('window.yoloNewCount')
       );
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
+      await waitFor("!document.querySelector('#prompt').disabled");
       assert.equal(await evaluate("document.querySelector('#rust-request-yolo').checked"), false);
-      await evaluate(`window.confirm = () => { document.querySelector('#new-dialog').dispatchEvent(new Event('close')); return true; };
+      await evaluate(`window.confirm = () => true;
     document.querySelector('#rust-request-yolo').checked = true;
-    document.querySelector('#new-form').requestSubmit()`);
+    ${sendFirstMessage}`);
       await waitFor(
         "window.syntheticRequests.filter(request => request.path === '/api/open').length === window.yoloNewCount + 1"
       );
-      await waitFor(
-        "!document.querySelector('#new-dialog').open && document.querySelector('#yolo-badge').textContent === 'YOLO要求'"
-      );
+      await waitFor("document.querySelector('#yolo-badge').textContent === 'YOLO要求'");
       const selectedYoloOpen = await evaluate(
         "JSON.parse(window.syntheticRequests.findLast(request => request.path === '/api/open').body)"
       );
@@ -3278,9 +3268,9 @@ try {
         epoch: (await evaluate('window.testYoloActive')).epoch
       });
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
+      await waitFor("!document.querySelector('#prompt').disabled");
       assert.equal(await evaluate("document.querySelector('#rust-request-yolo').checked"), false);
-      await evaluate("document.querySelector('#new-dialog').close()");
+
       console.log(
         'Isolated existing UI YOLO selection: refusal, stale confirmation, explicit consent and reset succeeded.'
       );
@@ -3356,10 +3346,10 @@ try {
         'Isolated real Rust deletion-review resume: the fake agent rejected the deleted session, and the same saved history remained read-only.'
       );
       await evaluate("document.querySelector('#new-chat').click()");
-      await waitFor("document.querySelector('#new-dialog').open");
-      await evaluate("window.confirm = () => true; document.querySelector('#new-form').requestSubmit()");
+      await waitFor("!document.querySelector('#prompt').disabled");
+      await evaluate(`window.confirm = () => true; ${sendFirstMessage}`);
       await waitFor(
-        "!document.querySelector('#new-dialog').open && document.querySelector('#run-status').textContent === '入力待ち' && document.querySelector('#run-indicator').classList.contains('online')"
+        "document.querySelector('#run-status').textContent === '入力待ち' && document.querySelector('#run-indicator').classList.contains('online')"
       );
       const restartTarget = await evaluate(`(async () =>
     (await (await fetch('/api/state', {headers:{'X-Copilot-Local-Token':window.fixtureToken}})).json()).active)()`);
@@ -3463,21 +3453,17 @@ try {
 
       await setCommandDraft('/');
       await waitFor(`!document.querySelector('#commands').hidden && ${commandOptions}[0]?.textContent === '/help'`);
-      await evaluate(`document.querySelector('#new-chat').focus();
-        document.querySelector('#new-dialog').addEventListener('close', () => {
-          window.newChatCloseCount = (window.newChatCloseCount ?? 0) + 1;
-        });`);
+      await evaluate("document.querySelector('#new-chat').focus()");
       await pressKey('Enter', 'Enter', 13);
-      await waitFor("document.querySelector('#new-dialog').open");
+      await waitFor("document.activeElement.id === 'prompt'");
+      await evaluate("document.querySelector('#workspace-trigger').click()");
+      await waitFor("document.querySelector('#workspace-menu').matches(':popover-open')");
       await pressKey('Escape', 'Escape', 27);
-      await waitFor('window.newChatCloseCount === 1');
-      assert.equal(await evaluate('document.activeElement.id'), 'new-chat');
-      await pressKey('Enter', 'Enter', 13);
-      await waitFor("document.querySelector('#new-dialog').open");
-      await evaluate("document.querySelector('#new-form button[type=submit]').focus()");
-      await pressKey('Enter', 'Enter', 13);
+      await waitFor("!document.querySelector('#workspace-menu').matches(':popover-open')");
+      assert.equal(await evaluate('document.activeElement.id'), 'workspace-trigger');
+      await evaluate(sendFirstMessage);
       await waitFor(
-        "window.newChatCloseCount === 2 && document.querySelector('#run-status').textContent === '入力待ち' && !document.querySelector('#prompt').value"
+        "document.querySelector('#run-status').textContent === '入力待ち' && !document.querySelector('#prompt').value"
       );
       assert.equal(await evaluate('document.activeElement.id'), 'prompt');
       assert.equal(await evaluate("document.querySelector('#commands').hidden"), true);
