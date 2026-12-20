@@ -12,7 +12,8 @@ export async function verifyPromptQueue(evaluate, waitFor) {
       const field = document.querySelector('#prompt');
       field.value = text;
       field.dispatchEvent(new Event('input', { bubbles: true }));
-      if (shortcut) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+      const mode = document.querySelector('#send-shortcut').value;
+      if (shortcut) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey:mode === "cmd", ctrlKey:mode === "ctrl", bubbles: true, cancelable: true }));
       else document.querySelector('#send').click();
     };
     window.submitQueueTestPrompt('slow queue predecessor');

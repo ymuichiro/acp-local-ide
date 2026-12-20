@@ -826,6 +826,23 @@ try {
   })()`),
     true
   );
+  const sendPreferences = await evaluate(`(() => {
+    document.querySelector('#settings-toggle').click();
+    const dialog = document.querySelector('#settings-dialog');
+    const select = dialog.querySelector('#send-shortcut');
+    const result = {
+      visible: dialog.open && select.getBoundingClientRect().width > 0,
+      platform: navigator.userAgentData?.platform || navigator.platform,
+      options: Array.from(select.options, option => option.value),
+      selected: select.value
+    };
+    dialog.close();
+    return result;
+  })()`);
+  const availableKeys = /^Mac/i.test(sendPreferences.platform) ? ['cmd', 'ctrl', 'enter'] : ['ctrl', 'enter'];
+  assert.equal(sendPreferences.visible, true);
+  assert.deepEqual(sendPreferences.options, availableKeys);
+  assert.equal(sendPreferences.selected, availableKeys[0]);
   const iconGeometry = await evaluate(`(() => {
     const symbols = [...document.querySelectorAll('.icon-sprite symbol')];
     const probe = document.createElement('div');
@@ -1681,7 +1698,8 @@ try {
         await evaluate(`(() => {
     const input = document.querySelector('#prompt');
     input.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
-    const key = new KeyboardEvent('keydown', {key:'Enter', ctrlKey:true, bubbles:true, cancelable:true});
+    const shortcut = document.querySelector('#send-shortcut').value;
+    const key = new KeyboardEvent('keydown', {key:'Enter', metaKey:shortcut === "cmd", ctrlKey:shortcut === "ctrl", bubbles:true, cancelable:true});
     input.dispatchEvent(key);
     return key.defaultPrevented;
   })()`),

@@ -19,7 +19,7 @@ test('Flat no-gap UI, centered transcript and composer and requested composer co
   assert.ok(assistantBody);
   assert.doesNotMatch(assistantBody, /background|border|box-shadow|padding-left/);
   assert.doesNotMatch(html, /composer-hint/);
-  assert.match(js, /composerKeyAction\(event, !\$\('commands'\)\.hidden\)/);
+  assert.match(js, /composerKeyAction\(event, !\$\('commands'\)\.hidden, sendShortcut\.value\)/);
   assert.doesNotMatch(html, /id="(?:command-button|session-menu)"/);
   assert.doesNotMatch(js, /el\('button', 'session-more'\)/);
   assert.match(html, /id="attachment-input" type="file"/);

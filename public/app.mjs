@@ -31,7 +31,14 @@ import {
   toolStatusLabel,
   requestedStartupModel
 } from './model.mjs';
-import { rustCommandAllowed, rustCommandInsertion, rustCommandLabel, composerKeyAction } from './commands.mjs';
+import {
+  rustCommandAllowed,
+  rustCommandInsertion,
+  rustCommandLabel,
+  composerKeyAction,
+  configureSendShortcut,
+  sendShortcutKey
+} from './commands.mjs';
 import {
   loadNotificationSettings,
   notificationPage,
@@ -82,6 +89,8 @@ import {
 } from './replay-library.mjs';
 
 const $ = (id) => document.getElementById(id);
+const sendShortcut = $('send-shortcut');
+configureSendShortcut(sendShortcut);
 installCompositionFormGuard(document);
 const T = {
   connect: '接続',
@@ -1995,8 +2004,13 @@ function updateConfigControls() {
   $('rust-resume-model').disabled = $('resume-view').disabled;
   $('send').disabled = !canCompose || (!$('prompt').value.trim() && !attachments.length && !rustReferences.length);
   $('send').classList.toggle('queued', queueMode);
-  $('send').title = queueMode ? 'キューに追加' : T.send;
-  $('send').setAttribute('aria-label', $('send').title);
+  const sendLabel = queueMode ? 'キューに追加' : T.send;
+  $('send').title = sendLabel + ' (' + sendShortcut.selectedOptions[0].textContent.replace('（標準）', '') + ')';
+  $('send').setAttribute('aria-label', sendLabel);
+  $('send').setAttribute(
+    'aria-keyshortcuts',
+    { cmd: 'Meta+Enter', ctrl: 'Control+Enter', enter: 'Enter' }[sendShortcut.value]
+  );
   $('send-queue-label').hidden = !queueMode;
   $('attach-image').disabled = !viewed() || !canCompose || !imageSupported();
   $('import-goal').disabled = !viewed() || !!previewSession;
@@ -6821,6 +6835,15 @@ $('load-older').addEventListener('click', guard(loadOlder));
 
 for (const button of document.querySelectorAll('[data-close]'))
   button.addEventListener('click', () => $(button.dataset.close).close());
+$('settings-toggle').addEventListener('click', () => openDialog('settings-dialog'));
+sendShortcut.addEventListener('change', () => {
+  try {
+    localStorage.setItem(sendShortcutKey, sendShortcut.value);
+  } catch {
+    toast('送信キーの変更はこのタブでのみ有効です。');
+  }
+  updateConfigControls();
+});
 $('new-chat').addEventListener('click', () => newChat());
 $('new-options').addEventListener('input', summarizeStartup);
 $('workspace-menu').addEventListener('beforetoggle', (event) => {
@@ -7173,7 +7196,7 @@ $('prompt').addEventListener('keydown', (event) => {
       }
     }
   }
-  const action = composerKeyAction(event, !$('commands').hidden);
+  const action = composerKeyAction(event, !$('commands').hidden, sendShortcut.value);
   if (action === 'dismiss') {
     event.preventDefault();
     event.stopPropagation();

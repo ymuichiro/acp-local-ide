@@ -62,6 +62,7 @@
       <button id="logout" type="button" class="icon" title="ログアウト" aria-label="ログアウト" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M9 12h11m-4-4 4 4-4 4"/></svg></button>
       <button id="rail-export" class="icon" title="書き出し" aria-label="書き出し" ><svg class="i"><use href="#i-download"/></svg></button>
       <button id="rail-workspace" class="icon" title="ワークスペースを追加" aria-label="ワークスペースを追加" ><svg class="i"><use href="#i-folder"/></svg></button>
+      <button id="settings-toggle" type="button" class="icon" title="設定" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-dialog"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
     </nav>
     <main class="main panel">
       <section id="acp-plan" class="acp-plan" aria-label="ACP実行プラン" hidden>
@@ -93,7 +94,7 @@
           <div class="composer-row">
             <input id="attachment-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button id="attach-image" class="icon" title="画像を添付" aria-label="画像を添付"><svg class="i"><use href="#i-plus"/></svg></button>
             <div class="prompt-wrap"><textarea id="prompt" rows="1" data-placeholder="promptPlaceholder" aria-label="メッセージ" aria-controls="commands" aria-autocomplete="list" spellcheck="false"></textarea><div id="commands" class="commands" role="listbox" aria-label="コマンド" hidden></div></div>
-            <button id="import-goal" class="icon" title="Task Focusを入力欄に取り込む" aria-label="Task Focusを入力欄に取り込む"><svg class="i"><use href="#i-target"/></svg></button><span id="run-status" class="sr-only" aria-live="polite"></span><span id="run-indicator" class="run-indicator" title="接続状態"></span><button id="stop" class="stop icon" hidden title="停止" aria-label="停止"><svg class="i"><use href="#i-stop"/></svg></button><button id="send" class="send" aria-keyshortcuts="Control+Enter" title="送信" aria-label="送信"><svg class="i"><use href="#i-send"/></svg><span id="send-queue-label" hidden>キューに追加</span></button>
+            <button id="import-goal" class="icon" title="Task Focusを入力欄に取り込む" aria-label="Task Focusを入力欄に取り込む"><svg class="i"><use href="#i-target"/></svg></button><span id="run-status" class="sr-only" aria-live="polite"></span><span id="run-indicator" class="run-indicator" title="接続状態"></span><button id="stop" class="stop icon" hidden title="停止" aria-label="停止"><svg class="i"><use href="#i-stop"/></svg></button><button id="send" class="send" title="送信" aria-label="送信"><svg class="i"><use href="#i-send"/></svg><span id="send-queue-label" hidden>キューに追加</span></button>
           </div>
         </div>
         <div class="config-bar">
@@ -187,6 +188,15 @@
     </div>
     <div id="notification-list" class="notification-list"></div>
   </section>
+  <dialog id="settings-dialog" class="glass form-dialog compact-form" aria-labelledby="settings-title">
+    <div class="dialog-heading"><h2 id="settings-title">設定</h2><button type="button" class="icon" data-close="settings-dialog" title="閉じる" aria-label="閉じる"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <label for="send-shortcut">メッセージの送信キー</label>
+    <select id="send-shortcut">
+      <option value="cmd">⌘ + Enter</option>
+      <option value="ctrl">Ctrl + Enter</option>
+      <option value="enter">Enter</option>
+    </select>
+  </dialog>
   <dialog id="history-tools-dialog" class="glass form-dialog" aria-labelledby="history-tools-heading">
     <div class="dialog-heading"><h2 id="history-tools-heading">会話とデータの管理</h2><button type="button" class="icon" data-close="history-tools-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
       <div class="sidebar-bottom">
