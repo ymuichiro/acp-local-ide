@@ -4056,6 +4056,14 @@ function renderWorkspace() {
   trigger.title = path || 'フォルダーを選択';
   $('workspace-label').textContent = path ? workspaceCaption(path) : 'フォルダーを選択';
   trigger.disabled = $('new-chat').disabled;
+  const railWorkspace = $('rail-workspace');
+  const hideRailWorkspace = !online || !trigger.disabled;
+  if (hideRailWorkspace && !trigger.disabled) {
+    if (document.activeElement === railWorkspace) trigger.focus({ preventScroll: true });
+    const dialog = $('workspace-dialog');
+    if (dialogRestores.get(dialog) === railWorkspace) dialogRestores.set(dialog, trigger);
+  }
+  railWorkspace.hidden = hideRailWorkspace;
   $('new-settings').hidden = !!viewed();
   $('new-settings').disabled = trigger.disabled;
   if (viewed() || trigger.disabled) $('new-options').hidePopover();

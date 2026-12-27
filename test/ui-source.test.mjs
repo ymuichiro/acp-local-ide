@@ -114,6 +114,8 @@ test('Composer symmetric padding and immediate session loading feedback are pres
 test('New chat starts inline with a folder picker', () => {
   assert.doesNotMatch(html, /id="(?:welcome-new|new-dialog|new-form|new-cwd)"/);
   assert.match(html, /id="workspace-trigger"[^>]+popovertarget="workspace-menu"/);
+  assert.match(html, /id="rail-workspace"[^>]+hidden/);
+  assert.match(js, /const hideRailWorkspace = !online \|\| !trigger\.disabled;/);
   assert.match(html, /id="workspace-menu"[^>]*popover="auto"[\s\S]*?id="workspace-list"[\s\S]*?id="workspace-open"/);
 });
 test('Workspace and export dialogs are named by their existing localized headings', () => {

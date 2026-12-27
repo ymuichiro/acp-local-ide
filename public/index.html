@@ -61,7 +61,7 @@
       <span class="rail-spacer"></span>
       <button id="logout" type="button" class="icon" title="ログアウト" aria-label="ログアウト" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M9 12h11m-4-4 4 4-4 4"/></svg></button>
       <button id="rail-export" class="icon" title="書き出し" aria-label="書き出し" ><svg class="i"><use href="#i-download"/></svg></button>
-      <button id="rail-workspace" class="icon" title="ワークスペースを追加" aria-label="ワークスペースを追加" ><svg class="i"><use href="#i-folder"/></svg></button>
+      <button id="rail-workspace" class="icon" title="ワークスペースを追加" aria-label="ワークスペースを追加" hidden><svg class="i"><use href="#i-folder"/></svg></button>
       <button id="settings-toggle" type="button" class="icon" title="設定" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-dialog"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
     </nav>
     <main class="main panel">
@@ -190,12 +190,14 @@
   </section>
   <dialog id="settings-dialog" class="glass form-dialog compact-form" aria-labelledby="settings-title">
     <div class="dialog-heading"><h2 id="settings-title">設定</h2><button type="button" class="icon" data-close="settings-dialog" title="閉じる" aria-label="閉じる"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-    <label for="send-shortcut">メッセージの送信キー</label>
-    <select id="send-shortcut">
-      <option value="cmd">⌘ + Enter</option>
-      <option value="ctrl">Ctrl + Enter</option>
-      <option value="enter">Enter</option>
-    </select>
+    <div class="settings-row">
+      <label for="send-shortcut">メッセージの送信キー</label>
+      <select id="send-shortcut">
+        <option value="cmd">⌘ + Enter</option>
+        <option value="ctrl">Ctrl + Enter</option>
+        <option value="enter">Enter</option>
+      </select>
+    </div>
   </dialog>
   <dialog id="history-tools-dialog" class="glass form-dialog" aria-labelledby="history-tools-heading">
     <div class="dialog-heading"><h2 id="history-tools-heading">会話とデータの管理</h2><button type="button" class="icon" data-close="history-tools-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>

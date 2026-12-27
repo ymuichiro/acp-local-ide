@@ -2570,7 +2570,8 @@ try {
       }
       return response;
     };
-    document.querySelector('#rail-workspace').click();
+    document.querySelector('#workspace-trigger').click();
+    document.querySelector('#workspace-manual').click();
     document.querySelector('#workspace-path').value = ${JSON.stringify(childWorkspace)};
     document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
     window.workspaceAddsBefore = window.syntheticRequests.filter(request => request.path === '/api/workspaces').length;
@@ -2600,7 +2601,8 @@ try {
     document.querySelector('#workspace-form').requestSubmit()`);
       await waitFor('window.oldWorkspaceHeld');
       await evaluate(`document.querySelector('#workspace-dialog').close();
-    document.querySelector('#rail-workspace').click();
+    document.querySelector('#workspace-trigger').click();
+    document.querySelector('#workspace-manual').click();
     window.releaseOldWorkspace(); window.fetch = window.fetchBeforeOldWorkspace`);
       await sleep(100);
       assert.equal(await evaluate('window.workspaceConfirmations.length'), 0);
@@ -2620,7 +2622,8 @@ try {
       return response;
     };
     document.querySelector('#workspace-dialog').close();
-    document.querySelector('#rail-workspace').click();
+    document.querySelector('#workspace-trigger').click();
+    document.querySelector('#workspace-manual').click();
     document.querySelector('#workspace-path').value = ${JSON.stringify(childWorkspace)};
     document.querySelector('#workspace-path').dispatchEvent(new Event('input', {bubbles:true}));
     document.querySelector('#workspace-form').requestSubmit()`);
