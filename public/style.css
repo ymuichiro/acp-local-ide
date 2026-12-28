@@ -519,16 +519,6 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   .filter-tabs button { padding: 4px 7px; }
   .palette { top: 32px; max-height: calc(100dvh - 64px); }
 }
-/* Leave enough room to tap adjacent composer and workbench controls on touch screens. */
-@media (any-pointer: coarse), (max-width: 640px) {
-  .composer-row { gap: 6px; }
-  .composer-row .icon, .composer-row .send { min-width: 44px; height: 44px; }
-  .composer-row .send.queued { min-width: 44px; }
-  .rail .icon { min-width: 44px; min-height: 44px; }
-  .header-actions .icon { min-width: 44px; min-height: 44px; }
-  #workspace-trigger, #config-toggle, #new-settings { min-height: 44px; }
-  #workspace-menu button, .config-category, .config-choice, .config-back { min-height: 44px; }
-}
 @media (max-width: 380px) {
   .sidebar, .goals-panel.floating { left: 8px; width: calc(100vw - 16px); }
   .palette-search { gap: 6px; padding-inline: 8px; }
@@ -812,4 +802,15 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   @media (forced-colors: active) {
     &:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }
   }
+}
+
+/* Leave enough room to tap adjacent composer and workbench controls on touch screens. */
+@media (any-pointer: coarse), (max-width: 640px) {
+  .composer-row { gap: 6px; }
+  .composer-row .icon, .composer-row .send { min-width: 44px; height: 44px; }
+  .composer-row .send.queued { min-width: 44px; }
+  .rail .icon { min-width: 44px; min-height: 44px; }
+  .header-actions .icon { min-width: 44px; min-height: 44px; }
+  #workspace-trigger, #config-toggle, #new-settings { min-height: 44px; }
+  #workspace-menu button, .config-category, .config-choice, .config-back { min-height: 44px; }
 }
