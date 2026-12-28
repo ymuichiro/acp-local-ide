@@ -814,3 +814,9 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   #workspace-trigger, #config-toggle, #new-settings { min-height: 44px; }
   #workspace-menu button, .config-category, .config-choice, .config-back { min-height: 44px; }
 }
+
+@media (max-width: 480px) {
+  .composer-row { flex-wrap: wrap; align-items: center; }
+  .composer-row .prompt-wrap { flex-basis: 100%; order: -1; }
+  .composer-row #run-indicator { margin: 0 3px 0 auto; }
+}
