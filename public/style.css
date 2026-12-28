@@ -71,7 +71,8 @@ textarea { resize: none; }
   border: 1px solid transparent;
   border-radius: 10px;
 }
-.primary:enabled:hover, .send:enabled:hover { background: color-mix(in srgb, var(--action) 92%, white); }
+/* Darken the fill in interactive states to preserve white text contrast. */
+.primary:enabled:hover, .send:enabled:hover { background: color-mix(in srgb, var(--action) 92%, black); }
 .primary:enabled:active, .send:enabled:active { background: color-mix(in srgb, var(--action) 86%, black); }
 .subtle, .small-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; gap: 6px; min-height: 32px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
 .subtle:enabled:hover, .small-button:enabled:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
