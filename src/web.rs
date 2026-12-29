@@ -3143,6 +3143,23 @@ async fn existing_preview_style() -> impl IntoResponse {
     )
 }
 
+async fn notelligent_style() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../public/vendor/notelligent-ui/notelligent-ui.css"),
+    )
+}
+
+async fn git_review_script() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        include_str!("../public/git-review.mjs"),
+    )
+}
+
 async fn activity_script() -> impl IntoResponse {
     (
         [(
@@ -3477,6 +3494,8 @@ fn build_router(
             router
                 .route("/app.mjs", get(existing_preview_script))
                 .route("/style.css", get(existing_preview_style))
+                .route("/notelligent-ui.css", get(notelligent_style))
+                .route("/git-review.mjs", get(git_review_script))
                 .route("/activity.mjs", get(activity_script))
                 .route("/submission.mjs", get(existing_submission_script))
         }
@@ -4392,6 +4411,11 @@ mod tests {
         for (path, expected) in [
             ("/app.mjs", include_str!("../public/app.mjs")),
             ("/style.css", include_str!("../public/style.css")),
+            (
+                "/notelligent-ui.css",
+                include_str!("../public/vendor/notelligent-ui/notelligent-ui.css"),
+            ),
+            ("/git-review.mjs", include_str!("../public/git-review.mjs")),
             ("/activity.mjs", include_str!("../public/activity.mjs")),
             ("/commands.mjs", include_str!("../public/commands.mjs")),
             (

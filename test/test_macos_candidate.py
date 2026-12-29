@@ -32,7 +32,13 @@ def fixture_binary(directory: Path) -> Path:
         b"fixture\n"
         + b"\n".join(
             (ROOT / name).read_bytes()
-            for name in ("public/index.html", "public/app.mjs", "public/style.css")
+            for name in (
+                "public/index.html",
+                "public/app.mjs",
+                "public/style.css",
+                "public/git-review.mjs",
+                "public/vendor/notelligent-ui/notelligent-ui.css",
+            )
         )
     )
     binary.chmod(0o755)

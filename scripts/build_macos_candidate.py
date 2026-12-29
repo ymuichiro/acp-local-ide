@@ -37,7 +37,13 @@ def build(binary: Path, output: Path, cargo_about: str) -> None:
             raise ValueError("binary must be an executable regular file")
         # These are the primary existing UI assets. This detects stale UI
         # bundles, but does not prove all Rust sources match the binary.
-        for name in ("public/index.html", "public/app.mjs", "public/style.css"):
+        for name in (
+            "public/index.html",
+            "public/app.mjs",
+            "public/style.css",
+            "public/git-review.mjs",
+            "public/vendor/notelligent-ui/notelligent-ui.css",
+        ):
             source.seek(0)
             if not binary_contains(source, (ROOT / name).read_bytes()):
                 raise ValueError(

@@ -23,3 +23,5 @@ Apple シリコン搭載の Mac、Google Chrome、[インストールと認証�
 [利用ガイド](docs/INSTALL_UPDATE_UNINSTALL.ja.md) · [更新](docs/INSTALL_UPDATE_UNINSTALL.ja.md#更新と切り戻し) · [削除](docs/INSTALL_UPDATE_UNINSTALL.ja.md#削除) · [リリース一覧](https://github.com/ymuichiro/acp-local-ide/releases)
 
 アプリ本体は [MIT License](LICENSE)、画面アイコンは [Lucide のライセンス](third_party/lucide/LICENSE) に従います。依存ライブラリーの通知は配布物に同梱しています。
+
+共通操作のスタイルは [Notelligent UI 1.0.0 の元ソースと検算手順](public/vendor/notelligent-ui/README.md) を参照してください。

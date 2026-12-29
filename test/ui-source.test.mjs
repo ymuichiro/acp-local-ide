@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
 const js = readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
@@ -181,7 +182,9 @@ test('Only floating surfaces blur, while accessibility overrides restore opaque 
 
 test('both views limit workspace file access to chat references and retain Git review', () => {
   const development = readFileSync(new URL('../dev-web/app.mjs', import.meta.url), 'utf8');
-  for (const source of [js, development]) {
+  const gitReview = readFileSync(new URL('../public/git-review.mjs', import.meta.url), 'utf8');
+  assert.match(js, /import.*createGitReview.*git-review\.mjs/);
+  for (const source of [js + gitReview, development]) {
     const routes = [...new Set(source.match(/\/api\/(?:files|drafts)\/[a-z/]+/g))].sort();
     assert.deepEqual(routes, ['/api/files/read', '/api/files/search', '/api/files/search/cancel']);
     assert.match(source, /\/api\/git\/review/);
@@ -232,4 +235,22 @@ test('Rail and list selections use one fill, retaining focus and forced color cu
   assert.match(css, /@media \(forced-colors: active\)[\s\S]*?Highlight/);
   assert.match(js, /\$\('notification-bell'\)\.setAttribute\('aria-description'/);
   assert.match(html, /id="notification-count"/);
+});
+
+test('the fixed Notelligent UI source is provided before application theme overrides', () => {
+  const stylesheet = readFileSync(new URL('../public/vendor/notelligent-ui/notelligent-ui.css', import.meta.url));
+  const expected = readFileSync(new URL('../public/vendor/notelligent-ui/SHA256SUMS', import.meta.url), 'utf8').split(
+    /\s+/
+  )[0];
+  assert.equal(createHash('sha256').update(stylesheet).digest('hex'), expected);
+  assert.match(html, /href="\/notelligent-ui\.css"[\s\S]*href="\/style\.css"/);
+  assert.match(html, /id="send"[^>]*class="send nui-button nui-button--primary"/);
+  assert.match(css, /--nui-action: var\(--action\)/);
+  assert.match(css, /--nui-focus-color: var\(--focus\)/);
+});
+
+test('Git review initialization follows its guard dependency', () => {
+  const guard = js.indexOf('const guard =');
+  const review = js.indexOf('const gitReview = createGitReview(');
+  assert.ok(guard >= 0 && review > guard);
 });

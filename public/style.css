@@ -31,6 +31,17 @@
   --glass-shadow: 0 8px 26px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 32%));
   --action: oklch(from var(--accent) .51 min(c, .2) h);
   --action-ink: white;
+  --nui-background: var(--paper);
+  --nui-primary-text: var(--ink);
+  --nui-secondary-text: var(--muted);
+  --nui-surface: var(--control-hover);
+  --nui-selection: var(--selected);
+  --nui-focus-color: var(--focus);
+  --nui-action: var(--action);
+  --nui-on-action: var(--action-ink);
+  /* Preserve the app's hue and white text contrast during interaction. */
+  --nui-action-hover: color-mix(in srgb, var(--action) 92%, black);
+  --nui-action-active: color-mix(in srgb, var(--action) 86%, black);
   --body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
   --mono: "SFMono-Regular", Menlo, Consolas, monospace;
   --rail: 56px;
@@ -63,17 +74,10 @@ textarea { resize: none; }
 .icon { position: relative; display: inline-grid; align-items: center; justify-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0; border: 1px solid transparent; border-radius: 9px; color: var(--muted); }
 .icon:enabled:hover { background: color-mix(in srgb, var(--ink) 5.5%, transparent); border-color: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 .icon:enabled:active { background: color-mix(in srgb, var(--ink) 9%, transparent); border-color: color-mix(in srgb, var(--ink) 13%, transparent); }
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 16px; font-size: 13px; font-weight: 600; }
-/* Preserve the user's hue while keeping white glyphs legible on pale accents. */
-.primary, .send {
-  background: var(--action);
-  color: var(--action-ink);
-  border: 1px solid transparent;
-  border-radius: 10px;
-}
-/* Darken the fill in interactive states to preserve white text contrast. */
-.primary:enabled:hover, .send:enabled:hover { background: color-mix(in srgb, var(--action) 92%, black); }
-.primary:enabled:active, .send:enabled:active { background: color-mix(in srgb, var(--action) 86%, black); }
+.primary { display: inline-flex; min-height: 36px; min-inline-size: 0; padding: 7px 16px; font-size: 13px; line-height: inherit; }
+.primary, .send { border-radius: 10px; }
+.icon.primary { color: var(--action-ink); }
+.primary:disabled { cursor: not-allowed; opacity: .42; }
 .subtle, .small-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; gap: 6px; min-height: 32px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
 .subtle:enabled:hover, .small-button:enabled:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .subtle:enabled:active, .small-button:enabled:active { background: color-mix(in srgb, var(--ink) 9.5%, transparent); }
@@ -246,7 +250,7 @@ h1 { font-size: 14px; font-weight: 610; letter-spacing: -.25px; margin: 0; overf
 .run-indicator { flex: none; width: 6px; height: 6px; margin: 0 3px 13px; border: 1px solid var(--muted); border-radius: 50%; }
 .run-indicator.online { background: var(--positive); border-color: var(--positive); }
 .run-indicator.busy { background: var(--focus); border-color: var(--focus); border-radius: 2px; }
-.send { display: grid; place-items: center; flex-shrink: 0; }
+.send { display: grid; place-items: center; flex-shrink: 0; min-inline-size: 0; min-block-size: 0; padding: 0; }
 .send:disabled { opacity: .35; cursor: not-allowed; }
 .send .i { width: 18px; height: 18px; stroke-width: 2; }
 .stop { border: 1px solid var(--line-strong); color: var(--ink); }

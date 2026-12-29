@@ -27,7 +27,13 @@ def package(
         raise ValueError("executable is not the Windows candidate launcher")
     if b"--choose-agent" not in binary:
         raise ValueError("executable does not support CLI selection")
-    for name in ("public/index.html", "public/app.mjs", "public/style.css"):
+    for name in (
+        "public/index.html",
+        "public/app.mjs",
+        "public/style.css",
+        "public/git-review.mjs",
+        "public/vendor/notelligent-ui/notelligent-ui.css",
+    ):
         if read_regular(Path(name)) not in binary:
             raise ValueError(
                 f"executable does not contain current {name}; rebuild it first"
