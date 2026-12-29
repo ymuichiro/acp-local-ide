@@ -1,3 +1,10 @@
+import {
+  createButton,
+  createIcon,
+  inputProps,
+  openDialog,
+  closeDialog
+} from '/vendor/notelligent-ui/notelligent-ui.mjs';
 import { itemText, planEntryPresentation, requestedStartupModel } from '/model.mjs';
 import { mentionAtCaret, removeSelectedMention } from '/mentions.mjs';
 import { createConnectionCoordinator, prepareOlderPage } from '/reconnect.mjs';
@@ -213,7 +220,7 @@ function rememberReferences(active = state.active) {
 function renderReferences() {
   $('prompt-references').replaceChildren();
   for (const reference of references) {
-    const button = element('button', `参照を外す: ${visiblePermissionText(reference.path)}`);
+    const button = createButton(document, `参照を外す: ${visiblePermissionText(reference.path)}`, { variant: 'quiet' });
     button.type = 'button';
     button.addEventListener('click', () => {
       references = references.filter((item) => item !== reference);
@@ -267,7 +274,7 @@ function renderAttachments() {
     const thumbnail = element('img');
     thumbnail.alt = `選択した画像: ${image.name}`;
     thumbnail.src = `data:${image.mimeType};base64,${image.data}`;
-    const remove = element('button', `添付を外す: ${image.name}`);
+    const remove = createButton(document, `添付を外す: ${image.name}`, { variant: 'quiet' });
     remove.type = 'button';
     remove.disabled = attachmentReading;
     remove.addEventListener('click', () => {
@@ -374,7 +381,7 @@ const guard = (fn) => (event) => {
 const markdown = createMarkdown({
   el: (tag, className, text) => element(tag, text, className),
   copyButton: (text) => {
-    const button = element('button', 'コピー', 'copy-button');
+    const button = createButton(document, 'コピー', { variant: 'quiet', className: 'copy-button' });
     button.type = 'button';
     button.addEventListener(
       'click',
@@ -385,6 +392,8 @@ const markdown = createMarkdown({
 });
 const messageContent = createMessageContent({ document });
 
+$('logout').replaceChildren(createIcon(document, 'logout'));
+
 let pendingConfirmation = null;
 function askConfirmation(message) {
   if (pendingConfirmation) return Promise.resolve(false);
@@ -394,16 +403,15 @@ function askConfirmation(message) {
   return new Promise((resolve, reject) => {
     pendingConfirmation = resolve;
     try {
-      dialog.showModal();
-      $('confirmation-cancel').focus();
+      openDialog(dialog, { initialFocus: $('confirmation-cancel') });
     } catch (error) {
       pendingConfirmation = null;
       reject(error);
     }
   });
 }
-$('confirmation-cancel').addEventListener('click', () => $('confirmation-dialog').close('cancel'));
-$('confirmation-accept').addEventListener('click', () => $('confirmation-dialog').close('accept'));
+$('confirmation-cancel').addEventListener('click', () => closeDialog($('confirmation-dialog'), 'cancel'));
+$('confirmation-accept').addEventListener('click', () => closeDialog($('confirmation-dialog'), 'accept'));
 $('confirmation-dialog').addEventListener('close', () => {
   const resolve = pendingConfirmation;
   pendingConfirmation = null;
@@ -471,7 +479,7 @@ function renderHistoryRecords(messages, rows, active, images, current, rerender)
       }
     }
     if (item.rawRecordCursor) {
-      const save = element('button', 'この記録を元のまま保存');
+      const save = createButton(document, 'この記録を元のまま保存', { variant: 'quiet' });
       save.type = 'button';
       save.disabled = !online;
       save.addEventListener(
@@ -522,7 +530,7 @@ function renderHistoryRecords(messages, rows, active, images, current, rerender)
         preview.className = 'history-image';
         wrapper.append(preview);
       } else {
-        const show = element('button', `画像 ${index + 1} を表示`);
+        const show = createButton(document, `画像 ${index + 1} を表示`, { variant: 'quiet' });
         show.type = 'button';
         show.addEventListener(
           'click',
@@ -909,7 +917,7 @@ function render() {
       'click',
       guard(() => openSession({ saved: selection }))
     );
-    const manage = element('button', '管理');
+    const manage = createButton(document, '管理', { variant: 'quiet' });
     manage.type = 'button';
     manage.disabled = !online || !!sessionEdit?.saving;
     manage.setAttribute('aria-label', `${sessionDisplayName(row)} を管理`);
@@ -918,7 +926,7 @@ function render() {
       guard(() => beginSessionEdit(row))
     );
     const historySelection = selectSavedHistory(row);
-    const history = element('button', '履歴');
+    const history = createButton(document, '履歴', { variant: 'quiet' });
     history.type = 'button';
     history.disabled = !historySelection || !online;
     history.setAttribute('aria-label', `${sessionDisplayName(row)} の保存履歴を閲覧`);
@@ -983,7 +991,7 @@ function render() {
       item.append(element('strong', row.label), element('pre', row.value));
       wrapper.append(item);
     }
-    const details = element('details');
+    const details = element('details', '', 'nui-disclosure');
     details.open = true;
     details.append(
       element('summary', 'エージェントが提示した全詳細'),
@@ -994,7 +1002,7 @@ function render() {
     wrapper.append(details);
     const choices = permissionActions(permission.choices || []).filter((choice) => choice.kind !== 'cancel');
     for (const choice of choices) {
-      const button = element('button', choice.label);
+      const button = createButton(document, choice.label, { variant: 'quiet' });
       button.type = 'button';
       button.disabled = !online;
       button.addEventListener(
@@ -1005,7 +1013,7 @@ function render() {
       );
       wrapper.append(button);
     }
-    const cancel = element('button', 'キャンセル');
+    const cancel = createButton(document, 'キャンセル', { variant: 'quiet' });
     cancel.type = 'button';
     cancel.disabled = !online;
     cancel.addEventListener(
@@ -1101,7 +1109,7 @@ async function discoverSessions(more = false) {
     else if (candidate.deletedLocally) card.append(element('p', 'このアプリから削除済み'));
     else if (!page.canLoad) card.append(element('p', 'このエージェントは再開に対応していません'));
     else if (candidate.token) {
-      const add = element('button', 'この会話をアプリに登録');
+      const add = createButton(document, 'この会話をアプリに登録', { variant: 'quiet' });
       add.type = 'button';
       add.addEventListener(
         'click',
@@ -1515,6 +1523,7 @@ function renderConfigOptions() {
     const wrap = element('div');
     const label = element('label', config.name || config.id);
     const select = document.createElement('select');
+    select.className = inputProps().className;
     select.setAttribute('aria-label', label.textContent);
     for (const choice of flatten(config.options)) {
       if (typeof choice.value !== 'string') continue;
@@ -2346,7 +2355,7 @@ async function searchHistory(append = false) {
         'click',
         guard(() => openSession({ saved: selection }))
       );
-      const history = element('button', '履歴');
+      const history = createButton(document, '履歴', { variant: 'quiet' });
       history.type = 'button';
       history.disabled = !historySelection;
       history.setAttribute('aria-label', `${title} の保存履歴を閲覧`);
@@ -2500,7 +2509,7 @@ async function refreshNotifications(append = false, notify = false) {
       )
     );
     if (!notice.read) {
-      const read = element('button', '既読にする');
+      const read = createButton(document, '既読にする', { variant: 'quiet' });
       read.type = 'button';
       read.addEventListener(
         'click',
@@ -2514,7 +2523,7 @@ async function refreshNotifications(append = false, notify = false) {
     if (!append) for (const id of pending) pendingNotifications.delete(id);
     if (notice.sessionId) {
       const selection = selectNotificationSession(notice, state.sessions || []);
-      const open = element('button', '会話を開く');
+      const open = createButton(document, '会話を開く', { variant: 'quiet' });
       open.type = 'button';
       open.disabled = !selection;
       open.addEventListener(
@@ -2528,7 +2537,7 @@ async function refreshNotifications(append = false, notify = false) {
       );
       card.append(open);
     }
-    const remove = element('button', '通知を削除');
+    const remove = createButton(document, '通知を削除', { variant: 'destructive' });
     remove.type = 'button';
     remove.addEventListener(
       'click',
@@ -2649,7 +2658,7 @@ async function refreshGoals() {
     const card = element('article', undefined, 'goal-card');
     card.append(element('strong', goal.title));
     card.append(element('pre', `現在: ${goal.now}\n障害: ${goal.blocker}\n次: ${goal.next}`));
-    const edit = element('button', '編集');
+    const edit = createButton(document, '編集', { variant: 'quiet' });
     edit.type = 'button';
     edit.addEventListener(
       'click',
@@ -2683,7 +2692,7 @@ async function refreshGoals() {
         $('goal-status').textContent = '保存済みの Goal を編集中です。';
       })
     );
-    const remove = element('button', '削除');
+    const remove = createButton(document, '削除', { variant: 'destructive' });
     remove.type = 'button';
     remove.addEventListener(
       'click',

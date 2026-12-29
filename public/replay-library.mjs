@@ -1,4 +1,10 @@
-import { openDialog, closeDialog, createButton } from './vendor/notelligent-ui/notelligent-ui.mjs';
+import {
+  openDialog,
+  closeDialog,
+  createButton,
+  buttonProps,
+  statusProps
+} from './vendor/notelligent-ui/notelligent-ui.mjs';
 import { createReplayViewer } from './replay-viewer.mjs';
 import { fetchSavedReplay } from './history.mjs';
 
@@ -158,14 +164,15 @@ export function createReplayLibrary({ document, request, confirm, download = def
   dialog.setAttribute('aria-describedby', session.id);
   const status = make('p');
   status.setAttribute('role', 'status');
+  status.className = statusProps({ className: status.className || '' }).className;
   const entries = make('div');
   entries.className = 'replay-library-entries';
   const refresh = make('button', '一覧を更新');
   refresh.type = 'button';
-  refresh.className = 'subtle';
+  refresh.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   const close = make('button', '閉じる');
   close.type = 'button';
-  close.className = 'subtle';
+  close.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   const actions = make('div');
   actions.className = 'dialog-actions nui-dialog__actions';
   actions.append(refresh, close);
@@ -320,7 +327,7 @@ export function createReplayLibrary({ document, request, confirm, download = def
       const info = make('p', `${snapshot.capturedAt} / 通知 ${snapshot.entryCount} 件 / ${snapshot.byteCount} バイト`);
       const show = make('button', '表示');
       show.type = 'button';
-      show.className = 'subtle';
+      show.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
       show.addEventListener('click', () => {
         if (!candidate.busy && !candidate.uncertain && candidate.current())
           viewer.open({
@@ -336,13 +343,13 @@ export function createReplayLibrary({ document, request, confirm, download = def
       });
       const save = make('button', 'JSONL に書き出す');
       save.type = 'button';
-      save.className = 'subtle';
+      save.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
       save.addEventListener('click', () => {
         void exportSnapshot(candidate, snapshot);
       });
       const del = make('button', '削除');
       del.type = 'button';
-      del.className = 'danger';
+      del.className = buttonProps({ variant: 'destructive', className: 'danger' }).className;
       del.addEventListener('click', () => {
         void remove(candidate, snapshot);
       });

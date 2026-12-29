@@ -211,6 +211,7 @@ class Element {
     this.localName = tag;
     this.children = [];
     this.listeners = {};
+    this.attributes = new Map();
     this.textContent = '';
     this.parent = null;
   }
@@ -221,7 +222,9 @@ class Element {
       this.children.push(child);
     }
   }
-  setAttribute() {}
+  setAttribute(name, value) {
+    this.attributes.set(name, value);
+  }
   remove() {
     if (this.parent) this.parent.children = this.parent.children.filter((entry) => entry !== this);
     this.parent = null;
@@ -258,6 +261,38 @@ function find(node, predicate) {
   }
   return null;
 }
+
+test('question descriptions identify the corresponding native controls on separate cards', () => {
+  const request = {
+    agent: 'Example',
+    message: 'Choose',
+    schema: {
+      properties: {
+        text: { type: 'string', description: 'Text description' },
+        enabled: { type: 'boolean', description: 'Choice description' },
+        optional: { type: 'string' }
+      },
+      required: ['text', 'enabled', 'optional']
+    }
+  };
+  const first = createFormCard(document, request, async () => {}).node;
+  const second = createFormCard(document, request, async () => {}).node;
+  for (const card of [first, second]) {
+    for (const text of ['Text description', 'Choice description']) {
+      const description = find(card, (node) => node.textContent === text);
+      assert.ok(description.id);
+      const control = find(card, (node) => node.attributes.get('aria-describedby') === description.id);
+      assert.ok(control.id);
+      assert.match(control.className, /nui-input/);
+      assert.ok(find(card, (node) => node.tag === 'label' && node.htmlFor === control.id));
+    }
+    assert.ok(find(card, (node) => node.tag === 'textarea' && !node.attributes.has('aria-describedby')));
+  }
+  assert.notEqual(
+    find(first, (node) => node.textContent === 'Text description').id,
+    find(second, (node) => node.textContent === 'Text description').id
+  );
+});
 
 test('URI form values remain text and require review before being sent', () => {
   const sent = [];

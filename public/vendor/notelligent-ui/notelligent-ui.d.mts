@@ -17,7 +17,19 @@ export function buttonProps(options?: ButtonOptions): ButtonProps;
 export function applyButton(button: HTMLButtonElement, options?: ButtonOptions): HTMLButtonElement;
 export function createButton(document: Document, label: string, options?: ButtonOptions): HTMLButtonElement;
 
-export type IconName = "close" | "check" | "plus" | "search" | "refresh" | "chevron-left" | "chevron-right" | "chevron-down";
+export interface FilterButtonOptions {
+  pressed: boolean;
+  size?: ButtonSize;
+  disabled?: boolean;
+  className?: string;
+}
+export interface FilterButtonProps extends ButtonProps {
+  type: "button";
+  "aria-pressed": boolean;
+}
+export function filterButtonProps(options: FilterButtonOptions): FilterButtonProps;
+
+export type IconName = "close" | "check" | "plus" | "search" | "refresh" | "chevron-left" | "chevron-right" | "chevron-down" | "logout" | "trash" | "download";
 export interface IconProps {
   className: string;
   viewBox: string;
@@ -91,6 +103,16 @@ export interface StatusProps {
 export function badgeProps(options?: BadgeOptions): { className: string };
 export function statusProps(options?: StatusOptions): StatusProps;
 export function applyStatus(element: HTMLElement, options?: StatusOptions): HTMLElement;
+
+export type SpinnerOptions = { className?: string } & (
+  { label: string; decorative?: never } | { decorative: true; label?: never }
+);
+export type SpinnerProps = { className: string } & (
+  { role: "progressbar"; "aria-label": string; "aria-hidden"?: never }
+  | { "aria-hidden": true; role?: never; "aria-label"?: never }
+);
+export function spinnerProps(options: SpinnerOptions): SpinnerProps;
+export function applySpinner(element: HTMLSpanElement, options: SpinnerOptions): HTMLSpanElement;
 
 export type DialogOptions = { className?: string; describedBy?: string } & (
   { labelledBy: string; label?: never } | { label: string; labelledBy?: never }

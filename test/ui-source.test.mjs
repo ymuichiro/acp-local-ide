@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { filterButtonProps, iconPaths } from '../public/vendor/notelligent-ui/notelligent-ui.mjs';
+import vm from 'node:vm';
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
 const js = readFileSync(new URL('../public/app.mjs', import.meta.url), 'utf8');
@@ -263,4 +265,52 @@ test('Git review initialization follows its guard dependency', () => {
   const guard = js.indexOf('const guard =');
   const review = js.indexOf('const gitReview = createGitReview(');
   assert.ok(guard >= 0 && review > guard);
+});
+
+// The shared rendering is opt-in at each native control, and button roles stay explicit.
+test('shared icon controls have named supported icons and loading has a single announcement', () => {
+  const buttons = [...html.matchAll(/<button\b[^>]*data-shared-icon="([^"]+)"[^>]*>/g)];
+  assert.ok(buttons.length >= 18);
+  for (const [tag, icon] of buttons) {
+    assert.ok(iconPaths(icon).length);
+    assert.match(tag, /aria-label="[^"]+"/);
+    assert.match(tag, /nui-button--icon/);
+  }
+  assert.match(
+    html,
+    /id="session-loading"[^>]*role="status"[^>]*>[\s\S]*?<span class="nui-spinner" aria-hidden="true"><\/span>/
+  );
+});
+
+test('both filter groups use native named buttons and synchronize pressed class and state', () => {
+  for (const [id, kind, size] of [
+    ['notification-filters', 'filter', 3],
+    ['palette-filters', 'category', 4]
+  ]) {
+    const group = html.match(new RegExp(`<div id="${id}"[^>]*>[\\s\\S]*?<\\/div>`))?.[0];
+    assert.ok(group);
+    const buttons = [...group.matchAll(new RegExp(`<button[^>]*data-${kind}="[^"]+"[^>]*>`, 'g'))];
+    assert.equal(buttons.length, size);
+    for (const [tag] of buttons) {
+      assert.match(tag, /type="button"/);
+      assert.match(tag, /nui-filter-button/);
+    }
+    assert.equal(buttons.filter(([tag]) => tag.includes('aria-pressed="true"')).length, 1);
+  }
+  const source = js.slice(js.indexOf('function setFilterPressed('), js.indexOf('function updatePaletteCursor('));
+  const setFilterPressed = vm.runInNewContext(`(${source})`, { filterButtonProps });
+  for (const pressed of [true, false]) {
+    const node = {
+      disabled: true,
+      attrs: {},
+      setAttribute(key, value) {
+        this.attrs[key] = value;
+      }
+    };
+    setFilterPressed(node, pressed);
+    assert.equal(node.type, 'button');
+    assert.equal(node.disabled, true);
+    assert.equal(node.attrs['aria-pressed'], String(pressed));
+    assert.match(node.className, /nui-filter-button/);
+  }
 });

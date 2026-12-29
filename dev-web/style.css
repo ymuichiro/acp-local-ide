@@ -23,3 +23,17 @@ dialog{max-width:min(32rem,90vw);border:1px solid var(--border);border-radius:.6
 #logout svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .session-details { margin: .6rem 0; }
 .session-details summary { cursor: pointer; }
+
+/* Match shared controls to the development preview's existing palette. */
+:root {
+  --nui-background: var(--control);
+  --nui-surface: var(--surface);
+  --nui-selection: var(--line);
+  --nui-input-border: var(--border);
+  --nui-surface-border: var(--border);
+}
+button.nui-button--primary { background-color: var(--nui-action, var(--nui-primary-text)); color: var(--nui-on-action, var(--nui-background)); }
+button.nui-button--destructive { color: var(--nui-danger-text); border-color: var(--nui-danger-text); }
+.nui-status:empty { padding: 0; border: 0; }
+.dialog-heading.nui-dialog__header { margin-block-end: .5rem; }
+.replay-viewer.nui-dialog { inline-size: min(760px, 94vw); max-inline-size: 94vw; }

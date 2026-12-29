@@ -48,36 +48,36 @@
   <div id="shell" class="shell">
     <header id="app-header" class="app-header">
       <div class="session-heading"><span id="workspace-name"></span><h1 id="session-title">チャット</h1></div>
-      <span id="yolo-badge" class="yolo-badge" hidden>YOLO</span>
-      <span id="active-session-state" class="active-session-state" hidden></span>
+      <span id="yolo-badge" class="yolo-badge nui-badge nui-tone--warning" hidden>YOLO</span>
+      <span id="active-session-state" class="active-session-state nui-badge" hidden></span>
       <div class="header-actions">
-        <button id="usage-toggle" class="icon" title="利用状況" aria-label="利用状況" aria-controls="usage-popover" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg></button>
-        <button id="palette-toggle" class="icon" title="コマンド (⌘K)" aria-label="コマンド (⌘K)" aria-controls="palette" aria-expanded="false"><svg class="i"><use href="#i-search"/></svg></button><button id="notification-bell" class="icon" title="通知" aria-label="通知" aria-controls="notification-menu" aria-expanded="false"><svg class="i"><use href="#i-bell"/></svg></button><span id="notification-count" class="notification-count" aria-hidden="true" hidden>0</span></div>
+        <button id="usage-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="利用状況" aria-label="利用状況" aria-controls="usage-popover" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-gauge"/></svg></button>
+        <button id="palette-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="コマンド (⌘K)" aria-label="コマンド (⌘K)" aria-controls="palette" aria-expanded="false" data-shared-icon="search"><svg class="i"><use href="#i-search"/></svg></button><button id="notification-bell" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="通知" aria-label="通知" aria-controls="notification-menu" aria-expanded="false"><svg class="i"><use href="#i-bell"/></svg></button><span id="notification-count" class="notification-count" aria-hidden="true" hidden>0</span></div>
     </header>
     <nav id="rail" class="rail" aria-label="ワークスペースの操作">
-      <button id="new-chat" class="icon" title="新しいチャット (⌘N)" aria-label="新しいチャット (⌘N)" ><svg class="i"><use href="#i-plus"/></svg></button>
-      <button id="sidebar-toggle" class="icon" title="会話履歴" aria-label="会話履歴" aria-controls="sidebar" aria-expanded="false"><svg class="i"><use href="#i-panels"/></svg></button>
-      <button id="goal-toggle" class="icon" title="Task Focus" aria-label="Task Focus" aria-controls="goals-panel" aria-expanded="false"><svg class="i"><use href="#i-target"/></svg></button>
-      <button id="diff-toggle" class="icon" title="Git の差分" aria-label="Git の差分" aria-controls="inspector" aria-expanded="false"><svg class="i"><use href="#i-diff"/></svg></button>
+      <button id="new-chat" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="新しいチャット (⌘N)" aria-label="新しいチャット (⌘N)"  data-shared-icon="plus"><svg class="i"><use href="#i-plus"/></svg></button>
+      <button id="sidebar-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="会話履歴" aria-label="会話履歴" aria-controls="sidebar" aria-expanded="false"><svg class="i"><use href="#i-panels"/></svg></button>
+      <button id="goal-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="Task Focus" aria-label="Task Focus" aria-controls="goals-panel" aria-expanded="false"><svg class="i"><use href="#i-target"/></svg></button>
+      <button id="diff-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="Git の差分" aria-label="Git の差分" aria-controls="inspector" aria-expanded="false"><svg class="i"><use href="#i-diff"/></svg></button>
       <span class="rail-spacer"></span>
-      <button id="logout" type="button" class="icon" title="ログアウト" aria-label="ログアウト" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M9 12h11m-4-4 4 4-4 4"/></svg></button>
-      <button id="rail-export" class="icon" title="書き出し" aria-label="書き出し" ><svg class="i"><use href="#i-download"/></svg></button>
-      <button id="rail-workspace" class="icon" title="ワークスペースを追加" aria-label="ワークスペースを追加" hidden><svg class="i"><use href="#i-folder"/></svg></button>
-      <button id="settings-toggle" type="button" class="icon" title="設定" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-dialog"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+      <button id="logout" type="button" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="ログアウト" aria-label="ログアウト" hidden data-shared-icon="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M9 12h11m-4-4 4 4-4 4"/></svg></button>
+      <button id="rail-export" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="書き出し" aria-label="書き出し"  data-shared-icon="download"><svg class="i"><use href="#i-download"/></svg></button>
+      <button id="rail-workspace" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="ワークスペースを追加" aria-label="ワークスペースを追加" hidden><svg class="i"><use href="#i-folder"/></svg></button>
+      <button id="settings-toggle" type="button" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="設定" aria-label="設定" aria-haspopup="dialog" aria-controls="settings-dialog"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
     </nav>
     <main class="main panel">
       <section id="acp-plan" class="acp-plan" aria-label="ACP実行プラン" hidden>
-        <div class="acp-plan-header"><svg class="i"><use href="#i-terminal"/></svg><strong>Plan</strong><span id="acp-plan-progress" class="acp-plan-progress"></span><button id="acp-plan-toggle" class="icon" aria-label="プランの開閉" aria-expanded="true" title="プランの開閉"><svg class="i"><use href="#i-chevron-down"/></svg></button></div>
+        <div class="acp-plan-header"><svg class="i"><use href="#i-terminal"/></svg><strong>Plan</strong><span id="acp-plan-progress" class="acp-plan-progress"></span><button id="acp-plan-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" aria-label="プランの開閉" aria-expanded="true" title="プランの開閉" data-shared-icon="chevron-down"><svg class="i"><use href="#i-chevron-down"/></svg></button></div>
         <ol id="acp-plan-list" class="acp-plan-list"></ol>
       </section>
       <div class="conversation-viewport">
       <section id="chat-scroll" class="chat-scroll" tabindex="-1" aria-label="会話">
-        <button id="load-older" class="icon history-more" title="以前のメッセージを表示" aria-label="以前のメッセージを表示" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><div id="messages" class="messages"></div>
+        <button id="load-older" class="icon history-more nui-button nui-button--compact nui-button--icon nui-button--quiet" title="以前のメッセージを表示" aria-label="以前のメッセージを表示" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><div id="messages" class="messages"></div>
       </section>
       <div id="session-loading" class="session-loading" role="status" aria-live="polite" aria-atomic="true" hidden>
-        <span class="loading-spinner" aria-hidden="true"></span><span id="session-loading-label">会話を読み込み中</span>
+        <span class="nui-spinner" aria-hidden="true"></span><span id="session-loading-label">会話を読み込み中</span>
       </div>
-      <button id="jump-bottom" class="jump-bottom icon" title="最新のメッセージへ" aria-label="最新のメッセージへ" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button>
+      <button id="jump-bottom" class="jump-bottom icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="最新のメッセージへ" aria-label="最新のメッセージへ" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button>
       </div>
       <div id="permission-tray" class="permission-tray" role="region" aria-label="ツール実行の承認" hidden></div>
       <div id="elicitation-tray" class="elicitation-tray" role="region" aria-label="エージェントからの質問" hidden></div>
@@ -86,20 +86,20 @@
           <section id="prompt-queue" class="prompt-queue" aria-labelledby="prompt-queue-title" hidden>
             <div class="prompt-queue-header">
               <h2 id="prompt-queue-title">送信待ち</h2>
-              <button id="prompt-queue-resume" type="button" class="subtle" hidden>送信を再開</button>
+              <button id="prompt-queue-resume" type="button" class="subtle nui-button nui-button--compact nui-button--quiet" hidden>送信を再開</button>
             </div>
-            <p id="prompt-queue-status" role="status" hidden></p>
+            <p id="prompt-queue-status" role="status" hidden class="nui-status"></p>
             <ol id="prompt-queue-items" aria-label="送信順"></ol>
           </section>
           <div id="attachment-preview" class="attachment-preview" aria-label="添付画像" hidden></div>
           <div class="composer-row">
-            <input id="attachment-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button id="attach-image" class="icon" title="画像を添付" aria-label="画像を添付"><svg class="i"><use href="#i-plus"/></svg></button>
+            <input id="attachment-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button id="attach-image" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="画像を添付" aria-label="画像を添付"><svg class="i"><use href="#i-plus"/></svg></button>
             <div class="prompt-wrap"><textarea id="prompt" rows="1" data-placeholder="promptPlaceholder" aria-label="メッセージ" aria-controls="commands" aria-autocomplete="list" spellcheck="false"></textarea><div id="commands" class="commands" role="listbox" aria-label="コマンド" hidden></div></div>
-            <button id="import-goal" class="icon" title="Task Focusを入力欄に取り込む" aria-label="Task Focusを入力欄に取り込む"><svg class="i"><use href="#i-target"/></svg></button><span id="run-status" class="sr-only" aria-live="polite"></span><span id="run-indicator" class="run-indicator" title="接続状態"></span><button id="stop" class="stop icon" hidden title="停止" aria-label="停止"><svg class="i"><use href="#i-stop"/></svg></button><button id="send" class="send nui-button nui-button--primary" title="送信" aria-label="送信"><svg class="i"><use href="#i-send"/></svg><span id="send-queue-label" hidden>キューに追加</span></button>
+            <button id="import-goal" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="Task Focusを入力欄に取り込む" aria-label="Task Focusを入力欄に取り込む"><svg class="i"><use href="#i-target"/></svg></button><span id="run-status" class="sr-only" aria-live="polite"></span><span id="run-indicator" class="run-indicator" title="接続状態"></span><button id="stop" class="stop icon" hidden title="停止" aria-label="停止"><svg class="i"><use href="#i-stop"/></svg></button><button id="send" class="send nui-button nui-button--primary" title="送信" aria-label="送信"><svg class="i"><use href="#i-send"/></svg><span id="send-queue-label" hidden>キューに追加</span></button>
           </div>
         </div>
         <div class="config-bar">
-          <button id="return-live" class="icon" title="実行中の会話に戻る" aria-label="実行中の会話に戻る" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><button id="resume-view" class="icon" title="この会話を再開" aria-label="この会話を再開" hidden><svg class="i"><use href="#i-send"/></svg></button>
+          <button id="return-live" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="実行中の会話に戻る" aria-label="実行中の会話に戻る" hidden><svg class="i"><use href="#i-arrow-down"/></svg></button><button id="resume-view" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="この会話を再開" aria-label="この会話を再開" hidden><svg class="i"><use href="#i-send"/></svg></button>
           <button id="workspace-trigger" type="button" popovertarget="workspace-menu" aria-haspopup="dialog">
             <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>
             <span id="workspace-label">フォルダーを選択</span>
@@ -107,12 +107,12 @@
           </button>
           <div id="workspace-menu" class="glass nui-floating" popover="auto" role="dialog" aria-label="作業フォルダー">
             <div id="workspace-list"></div>
-            <button id="workspace-open" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>フォルダーを開く…</button>
-            <button id="workspace-manual" type="button">絶対パスを入力…</button>
+            <button id="workspace-open" type="button" class="nui-button nui-button--quiet nui-button--compact" data-shared-leading-icon="plus"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>フォルダーを開く…</button>
+            <button id="workspace-manual" type="button" class="nui-button nui-button--quiet nui-button--compact">絶対パスを入力…</button>
           </div>
           <button id="new-settings" type="button" popovertarget="new-options" aria-haspopup="dialog">CLI設定を継承</button>
           <div id="new-options" class="glass nui-floating" popover="auto" role="dialog" aria-label="新しい会話の設定">
-            <label for="new-context" data-t="initialContext"></label><select id="new-context"><option value="inherit" data-t="inheritContext"></option><option value="default" data-t="defaultContext"></option><option value="long_context" data-t="longContext"></option></select>
+            <label for="new-context" data-t="initialContext"></label><select id="new-context" class="nui-input"><option value="inherit" data-t="inheritContext"></option><option value="default" data-t="defaultContext"></option><option value="long_context" data-t="longContext"></option></select>
           </div>
           <button id="config-toggle" type="button" aria-haspopup="dialog" aria-controls="config-panel" aria-expanded="false" hidden></button>
           <section id="config-panel" class="floating" role="dialog" aria-label="会話の設定" hidden inert>
@@ -121,10 +121,10 @@
               <label class="config-control" hidden><select id="effort-select" aria-label="推論の深さ"></select></label>
               <label class="config-control" hidden><select id="context-select" aria-label="コンテキスト枠"></select></label>
             </div>
-            <div id="config-categories" class="config-categories glass"></div>
-            <div id="config-options" class="config-options glass" hidden>
-              <button id="config-back" type="button" class="config-back" hidden><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg><span></span></button>
-              <input id="config-search" type="search" placeholder="モデルを検索" aria-label="モデルを検索" autocomplete="off" spellcheck="false" hidden>
+            <div id="config-categories" class="config-categories glass nui-floating"></div>
+            <div id="config-options" class="config-options glass nui-floating" hidden>
+              <button id="config-back" type="button" class="config-back nui-button nui-button--quiet nui-button--compact" data-shared-leading-icon="chevron-down" hidden><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg><span></span></button>
+              <input id="config-search" type="search" placeholder="モデルを検索" aria-label="モデルを検索" autocomplete="off" spellcheck="false" hidden class="nui-input">
               <div id="config-choices" class="config-choices" role="group"></div>
               <p id="config-empty" role="status" hidden>一致するモデルがありません</p>
             </div>
@@ -138,54 +138,54 @@
     <button id="panel-backdrop" class="panel-backdrop" aria-label="パネルを閉じる" tabindex="-1" hidden></button>
     <div id="workbench-divider" class="workbench-divider" role="separator" tabindex="0" aria-label="チャットとDiffの幅" aria-orientation="vertical" aria-controls="inspector" aria-valuemin="25" aria-valuemax="65" aria-valuenow="36" hidden></div>
     <aside id="inspector" class="inspector panel" hidden aria-labelledby="inspector-heading">
-      <div class="inspector-head"><div class="inspector-label" id="inspector-heading"><svg class="i"><use href="#i-diff"/></svg><span>Git の差分</span></div><button id="refresh-diff" class="icon" title="差分を更新" aria-label="差分を更新" hidden><svg class="i"><use href="#i-refresh"/></svg></button><button id="inspector-expand" class="icon" title="作業パネルを拡大" aria-label="作業パネルを拡大" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6m0-6-5 5M10 20H4v-6m0 6 5-5"/></svg></button><button id="inspector-close" class="icon" title="作業パネルを閉じる" aria-label="作業パネルを閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <div class="inspector-head"><div class="inspector-label" id="inspector-heading"><svg class="i"><use href="#i-diff"/></svg><span>Git の差分</span></div><button id="refresh-diff" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="差分を更新" aria-label="差分を更新" hidden data-shared-icon="refresh"><svg class="i"><use href="#i-refresh"/></svg></button><button id="inspector-expand" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="作業パネルを拡大" aria-label="作業パネルを拡大" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6m0-6-5 5M10 20H4v-6m0 6 5-5"/></svg></button><button id="inspector-close" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="作業パネルを閉じる" aria-label="作業パネルを閉じる" data-shared-icon="close"><svg class="i"><use href="#i-x"/></svg></button></div>
       <section id="diff-panel" class="inspector-content" hidden>
-        <div class="diff-controls"><select id="diff-scope" aria-label="差分の範囲"><option value="working" data-t="unstaged"></option><option value="staged" data-t="staged"></option><option value="branch" data-t="branchDiff"></option></select><button id="copy-diff" class="icon" title="差分をコピー" aria-label="差分をコピー"><svg class="i"><use href="#i-copy"/></svg></button></div>
-        <label id="base-label" class="base-label" hidden><span data-t="compareBase"></span><input id="diff-base" value="main" list="git-refs" spellcheck="false"><datalist id="git-refs"></datalist></label>
-        <p id="diff-note" class="muted" role="status"></p>
-        <details id="changed-files-section" class="changed-files" hidden><summary>変更ファイル <span id="changed-files-count"></span></summary><div id="changed-files-list" class="changed-files-list"></div></details>
+        <div class="diff-controls"><select id="diff-scope" aria-label="差分の範囲" class="nui-input"><option value="working" data-t="unstaged"></option><option value="staged" data-t="staged"></option><option value="branch" data-t="branchDiff"></option></select><button id="copy-diff" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="差分をコピー" aria-label="差分をコピー"><svg class="i"><use href="#i-copy"/></svg></button></div>
+        <label id="base-label" class="base-label" hidden><span data-t="compareBase"></span><input id="diff-base" value="main" list="git-refs" spellcheck="false" class="nui-input"><datalist id="git-refs"></datalist></label>
+        <p id="diff-note" class="muted nui-status" role="status"></p>
+        <details id="changed-files-section" class="changed-files nui-disclosure" hidden><summary>変更ファイル <span id="changed-files-count"></span></summary><div id="changed-files-list" class="changed-files-list"></div></details>
         <div id="diff-output" class="diff-output" hidden></div>
-        <details id="untracked-section" class="raw-section" hidden><summary data-t="untracked"></summary><div id="untracked-list"></div><pre id="untracked-preview"></pre></details>
+        <details id="untracked-section" class="raw-section nui-disclosure" hidden><summary data-t="untracked"></summary><div id="untracked-list"></div><pre id="untracked-preview"></pre></details>
       </section>
     </aside>
   </div>
-  <aside id="goals-panel" class="goals-panel floating glass" role="dialog" aria-modal="false" aria-labelledby="goals-heading" hidden inert>
-    <div class="floating-heading"><h2 id="goals-heading">Task Focus</h2><div class="heading-actions"><button id="goal-new" class="icon" title="目標を追加" aria-label="目標を追加"><svg class="i"><use href="#i-plus"/></svg></button><button id="goal-close" class="icon" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+  <aside id="goals-panel" class="goals-panel floating glass nui-floating" role="dialog" aria-modal="false" aria-labelledby="goals-heading" hidden inert>
+    <div class="floating-heading"><h2 id="goals-heading">Task Focus</h2><div class="heading-actions"><button id="goal-new" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="目標を追加" aria-label="目標を追加" data-shared-icon="plus"><svg class="i"><use href="#i-plus"/></svg></button><button id="goal-close" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="閉じる" aria-label="閉じる" data-shared-icon="close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
     <div id="goal-project" class="goal-project path"></div>
     <nav id="goal-list" class="goal-list" aria-label="目標一覧"></nav>
     <form id="goal-form" class="goal-form" autocomplete="off">
       <input type="hidden" id="goal-id">
-      <label for="goal-title">目標</label><input id="goal-title" maxlength="160" required placeholder="達成したいこと">
-      <details id="goal-details"><summary>作業と課題</summary>
-      <label for="goal-now">現在の作業</label><textarea id="goal-now" rows="2" maxlength="4000"></textarea>
-      <label for="goal-blocker">未解決の課題</label><textarea id="goal-blocker" rows="2" maxlength="4000"></textarea>
-      <label for="goal-next">次の作業</label><textarea id="goal-next" rows="2" maxlength="4000"></textarea>
+      <label for="goal-title">目標</label><input id="goal-title" maxlength="160" required placeholder="達成したいこと" class="nui-input">
+      <details id="goal-details" class="nui-disclosure"><summary>作業と課題</summary>
+      <label for="goal-now">現在の作業</label><textarea id="goal-now" rows="2" maxlength="4000" class="nui-input"></textarea>
+      <label for="goal-blocker">未解決の課題</label><textarea id="goal-blocker" rows="2" maxlength="4000" class="nui-input"></textarea>
+      <label for="goal-next">次の作業</label><textarea id="goal-next" rows="2" maxlength="4000" class="nui-input"></textarea>
       </details>
-      <div class="goal-actions"><button id="goal-delete" type="button" class="icon" title="目標を削除" aria-label="目標を削除"><svg class="i"><use href="#i-trash"/></svg></button><span class="goal-spacer"></span><button id="goal-import" type="button" class="icon" title="入力欄に取り込む" aria-label="入力欄に取り込む"><svg class="i"><use href="#i-arrow-down"/></svg></button><button id="goal-save" type="submit" class="icon primary nui-button nui-button--primary" title="保存" aria-label="保存"><svg class="i"><use href="#i-check"/></svg></button></div>
+      <div class="goal-actions"><button id="goal-delete" type="button" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="目標を削除" aria-label="目標を削除" data-shared-icon="trash"><svg class="i"><use href="#i-trash"/></svg></button><span class="goal-spacer"></span><button id="goal-import" type="button" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="入力欄に取り込む" aria-label="入力欄に取り込む"><svg class="i"><use href="#i-arrow-down"/></svg></button><button id="goal-save" type="submit" class="icon primary nui-button nui-button--primary nui-button--compact nui-button--icon" title="保存" aria-label="保存" data-shared-icon="check"><svg class="i"><use href="#i-check"/></svg></button></div>
     </form>
   </aside>
-  <aside id="sidebar" class="sidebar floating glass" role="dialog" aria-modal="false" aria-labelledby="history-heading" hidden inert>
-    <div class="floating-heading"><h2 id="history-heading">会話履歴</h2><div class="heading-actions"><button id="sidebar-close" class="icon" title="会話履歴を閉じる" aria-label="会話履歴を閉じる" ><svg class="i"><use href="#i-x"/></svg></button></div></div>
+  <aside id="sidebar" class="sidebar floating glass nui-floating" role="dialog" aria-modal="false" aria-labelledby="history-heading" hidden inert>
+    <div class="floating-heading"><h2 id="history-heading">会話履歴</h2><div class="heading-actions"><button id="sidebar-close" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="会話履歴を閉じる" aria-label="会話履歴を閉じる"  data-shared-icon="close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
       <div class="search-wrap"><svg class="i"><use href="#i-search"/></svg><input id="search" type="search" data-placeholder="searchPlaceholder" aria-label="会話を検索"></div>
       <nav id="history" class="history" aria-label="会話一覧"></nav>
   </aside>
-  <section id="usage-popover" class="usage-popover floating glass" role="dialog" aria-modal="false" aria-label="利用状況" hidden inert><div class="floating-heading"><h2 data-t="usage"></h2><button id="usage-close" class="icon" title="閉じる" aria-label="閉じる" ><svg class="i"><use href="#i-x"/></svg></button></div><section id="usage-panel" class="inspector-content">
-        <div class="panel-title"><h2 data-t="sessionUsage"></h2><button id="export-current" class="icon" title="この会話を書き出す" aria-label="この会話を書き出す" hidden><svg class="i"><use href="#i-download"/></svg></button></div>
+  <section id="usage-popover" class="usage-popover floating glass nui-floating" role="dialog" aria-modal="false" aria-label="利用状況" hidden inert><div class="floating-heading"><h2 data-t="usage"></h2><button id="usage-close" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="閉じる" aria-label="閉じる"  data-shared-icon="close"><svg class="i"><use href="#i-x"/></svg></button></div><section id="usage-panel" class="inspector-content">
+        <div class="panel-title"><h2 data-t="sessionUsage"></h2><button id="export-current" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="この会話を書き出す" aria-label="この会話を書き出す" hidden data-shared-icon="download"><svg class="i"><use href="#i-download"/></svg></button></div>
         <div class="metric"><span class="metric-label" data-t="aiCredits"></span><div id="aic-value" class="metric-value">--</div></div>
         <div class="metric"><span class="metric-label" data-t="contextUsage"></span><div id="context-value" class="metric-value small">--</div><progress id="context-progress" max="100" value="0" aria-label="コンテキスト使用率"></progress></div>
-        <details class="raw-section"><summary>利用明細と ACP JSON</summary><p id="aic-source" class="muted"></p><p id="context-detail" class="muted"></p><pre id="metrics-raw"></pre><span class="app-version">開発プレビュー</span></details>
+        <details class="raw-section nui-disclosure"><summary>利用明細と ACP JSON</summary><p id="aic-source" class="muted"></p><p id="context-detail" class="muted"></p><pre id="metrics-raw"></pre><span class="app-version">開発プレビュー</span></details>
       </section></section>
-  <section id="notification-menu" class="notification-menu floating glass" role="dialog" aria-modal="false" aria-labelledby="notification-title" hidden inert>
-    <div class="floating-heading"><h2 id="notification-title">通知</h2><div class="heading-actions"><button id="notification-read-all" class="icon" title="すべて既読にする" aria-label="すべて既読にする" ><svg class="i"><use href="#i-check"/></svg></button><button id="notification-settings-toggle" class="icon" title="通知設定" aria-label="通知設定" aria-controls="notification-preferences" aria-expanded="false"><svg class="i"><use href="#i-sliders"/></svg></button><button id="notification-close" class="icon" title="通知を閉じる" aria-label="通知を閉じる" ><svg class="i"><use href="#i-x"/></svg></button></div></div>
-    <div id="notification-filters" class="filter-tabs" role="group" aria-label="通知の絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="unread" aria-pressed="false">未読</button><button data-filter="approval" aria-pressed="false">要確認</button></div>
+  <section id="notification-menu" class="notification-menu floating glass nui-floating" role="dialog" aria-modal="false" aria-labelledby="notification-title" hidden inert>
+    <div class="floating-heading"><h2 id="notification-title">通知</h2><div class="heading-actions"><button id="notification-read-all" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="すべて既読にする" aria-label="すべて既読にする"  data-shared-icon="check"><svg class="i"><use href="#i-check"/></svg></button><button id="notification-settings-toggle" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="通知設定" aria-label="通知設定" aria-controls="notification-preferences" aria-expanded="false"><svg class="i"><use href="#i-sliders"/></svg></button><button id="notification-close" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="通知を閉じる" aria-label="通知を閉じる"  data-shared-icon="close"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+    <div id="notification-filters" class="filter-tabs" role="group" aria-label="通知の絞り込み"><button type="button" data-filter="all" aria-pressed="true" class="nui-button nui-button--compact nui-filter-button">すべて</button><button type="button" data-filter="unread" aria-pressed="false" class="nui-button nui-button--compact nui-filter-button">未読</button><button type="button" data-filter="approval" aria-pressed="false" class="nui-button nui-button--compact nui-filter-button">要確認</button></div>
     <div id="notification-preferences" class="notification-preferences" hidden>
-      <button id="notification-permission" class="icon" title="デスクトップ通知を許可" aria-label="デスクトップ通知を許可" ><svg class="i"><use href="#i-bell"/></svg></button>
-      <button id="notification-enabled" class="icon" title="通知を停止" aria-label="通知を停止" aria-pressed="true"><svg class="i"><use href="#i-bell-off"/></svg></button>
+      <button id="notification-permission" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="デスクトップ通知を許可" aria-label="デスクトップ通知を許可" ><svg class="i"><use href="#i-bell"/></svg></button>
+      <button id="notification-enabled" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="通知を停止" aria-label="通知を停止" aria-pressed="true"><svg class="i"><use href="#i-bell-off"/></svg></button>
       <span class="notification-divider" aria-hidden="true"></span>
-      <button id="notification-complete" class="icon" title="完了通知" aria-label="完了通知" aria-pressed="true"><svg class="i"><use href="#i-check"/></svg></button>
-      <button id="notification-approval" class="icon" title="承認・質問の通知" aria-label="承認・質問の通知" aria-pressed="true"><svg class="i"><use href="#i-shield"/></svg></button>
-      <button id="notification-error" class="icon" title="エラー通知" aria-label="エラー通知" aria-pressed="true"><svg class="i"><use href="#i-alert"/></svg></button>
-      <button id="notification-sound" class="icon" title="通知音" aria-label="通知音" aria-pressed="false"><svg class="i"><use href="#i-volume"/></svg></button>
+      <button id="notification-complete" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="完了通知" aria-label="完了通知" aria-pressed="true" data-shared-icon="check"><svg class="i"><use href="#i-check"/></svg></button>
+      <button id="notification-approval" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="承認・質問の通知" aria-label="承認・質問の通知" aria-pressed="true"><svg class="i"><use href="#i-shield"/></svg></button>
+      <button id="notification-error" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="エラー通知" aria-label="エラー通知" aria-pressed="true"><svg class="i"><use href="#i-alert"/></svg></button>
+      <button id="notification-sound" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="通知音" aria-label="通知音" aria-pressed="false"><svg class="i"><use href="#i-volume"/></svg></button>
     </div>
     <div id="notification-list" class="notification-list"></div>
   </section>
@@ -203,7 +203,7 @@
   <dialog id="history-tools-dialog" class="glass form-dialog nui-dialog" aria-labelledby="history-tools-heading">
     <div class="dialog-heading nui-dialog__header"><h2 id="history-tools-heading">会話とデータの管理</h2><button type="button" class="icon" data-close="history-tools-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div>
       <div class="sidebar-bottom">
-        <div class="sidebar-toolbar"><button id="refresh-sessions" class="icon" title="会話一覧を更新" aria-label="会話一覧を更新"><svg class="i"><use href="#i-refresh"/></svg></button><button id="add-workspace" class="icon" title="ワークスペースを追加" aria-label="ワークスペースを追加"><svg class="i"><use href="#i-folder"/></svg><span class="plus-corner">+</span></button><button id="all-logs" class="icon" title="すべてのログを書き出す" aria-label="すべてのログを書き出す"><svg class="i"><use href="#i-download"/></svg></button><span class="sidebar-spacer"></span><button id="connect" class="icon" title="接続" aria-label="接続"><svg class="i"><use href="#i-refresh"/></svg></button></div>
+        <div class="sidebar-toolbar"><button id="refresh-sessions" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="会話一覧を更新" aria-label="会話一覧を更新" data-shared-icon="refresh"><svg class="i"><use href="#i-refresh"/></svg></button><button id="add-workspace" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="ワークスペースを追加" aria-label="ワークスペースを追加"><svg class="i"><use href="#i-folder"/></svg><span class="plus-corner">+</span></button><button id="all-logs" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="すべてのログを書き出す" aria-label="すべてのログを書き出す" data-shared-icon="download"><svg class="i"><use href="#i-download"/></svg></button><span class="sidebar-spacer"></span><button id="connect" class="icon nui-button nui-button--compact nui-button--icon nui-button--quiet" title="接続" aria-label="接続" data-shared-icon="refresh"><svg class="i"><use href="#i-refresh"/></svg></button></div>
         <div class="connection-line"><span id="connection-dot" class="dot"></span><span id="connection-text"></span></div>
       </div>
   </dialog>
@@ -217,21 +217,21 @@
       <input id="login-id" class="nui-input" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64" required autofocus>
       <label for="login-password">パスワード</label>
       <input id="login-password" type="password" class="nui-input" name="password" autocomplete="current-password">
-      <p id="login-error" role="alert" hidden></p>
+      <p id="login-error" role="alert" hidden class="nui-status nui-tone--error"></p>
       <div class="dialog-actions nui-dialog__actions"><button id="login-submit" type="submit" class="primary nui-button nui-button--primary">ログイン</button></div>
     </form>
   </dialog>
-  <dialog id="palette" class="palette glass" aria-labelledby="palette-title">
+  <dialog id="palette" class="palette glass nui-dialog" aria-labelledby="palette-title">
     <h2 id="palette-title" class="sr-only">コマンドパレット</h2>
     <div class="palette-search"><svg class="i"><use href="#i-search"/></svg><input id="palette-search" type="search" autocomplete="off" spellcheck="false" placeholder="コマンド・会話・変更ファイルを検索" aria-label="パレット内を検索" role="combobox" aria-expanded="true" aria-controls="palette-results" aria-autocomplete="list"><kbd>esc</kbd></div>
-    <div id="palette-filters" class="filter-tabs" role="group" aria-label="検索対象"><button data-category="all" aria-pressed="true">すべて</button><button data-category="actions" aria-pressed="false">操作</button><button data-category="sessions" aria-pressed="false">会話</button><button data-category="files" aria-pressed="false">変更ファイル</button></div>
+    <div id="palette-filters" class="filter-tabs" role="group" aria-label="検索対象"><button type="button" data-category="all" aria-pressed="true" class="nui-button nui-button--compact nui-filter-button">すべて</button><button type="button" data-category="actions" aria-pressed="false" class="nui-button nui-button--compact nui-filter-button">操作</button><button type="button" data-category="sessions" aria-pressed="false" class="nui-button nui-button--compact nui-filter-button">会話</button><button type="button" data-category="files" aria-pressed="false" class="nui-button nui-button--compact nui-filter-button">変更ファイル</button></div>
     <div id="palette-results" class="palette-results" role="listbox"></div>
   </dialog>
   <dialog class="glass form-dialog nui-dialog" id="setup-elicitation-dialog" aria-labelledby="setup-elicitation-title"><h2 id="setup-elicitation-title">エージェントからの質問</h2><div id="setup-elicitation-tray"></div></dialog>
-  <dialog class="glass form-dialog nui-dialog compact-form" id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form" method="dialog"><div class="dialog-heading nui-dialog__header"><h2 id="workspace-dialog-title" data-t="addWorkspace"></h2><button type="button" class="icon" data-close="workspace-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="workspace-path" data-t="absolutePath"></label><div class="workspace-location"><input id="workspace-path" class="nui-input" placeholder="/path/to/project" required spellcheck="false"><button type="button" id="workspace-picker" class="subtle" hidden aria-label="フォルダーを選択">参照…</button></div><div class="dialog-actions nui-dialog__actions"><button type="button" data-close="workspace-dialog" class="subtle nui-button nui-button--quiet" data-t="cancel"></button><button type="submit" class="primary nui-button nui-button--primary" data-t="add"></button></div></form></dialog>
-  <dialog class="glass form-dialog nui-dialog compact-form" id="manage-dialog" aria-labelledby="manage-heading"><form id="manage-form" method="dialog"><div class="dialog-heading nui-dialog__header"><h2 id="manage-heading" data-t="manageSession"></h2><button type="button" class="icon" data-close="manage-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="session-alias" data-t="displayName"></label><input id="session-alias" class="nui-input" maxlength="200"><div class="session-links"><button type="button" class="subtle rust-preview-history" id="manage-preview">保存履歴を閲覧</button><button type="button" id="manage-saved-replays" class="subtle">保存した再生を開く</button><button type="button" id="archive-session" class="subtle" data-t="archive"></button></div><details id="manage-details"><summary>会話の詳細と削除</summary><p id="session-identity" class="muted path"></p><div class="management-actions"><button type="button" id="delete-session" class="danger" data-t="deleteCliSession"></button></div></details><div class="dialog-actions nui-dialog__actions"><button type="button" data-close="manage-dialog" class="subtle nui-button nui-button--quiet" data-t="cancel"></button><button type="submit" class="primary nui-button nui-button--primary" data-t="save"></button></div></form></dialog>
+  <dialog class="glass form-dialog nui-dialog compact-form" id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form" method="dialog"><div class="dialog-heading nui-dialog__header"><h2 id="workspace-dialog-title" data-t="addWorkspace"></h2><button type="button" class="icon" data-close="workspace-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="workspace-path" data-t="absolutePath"></label><div class="workspace-location"><input id="workspace-path" class="nui-input" placeholder="/path/to/project" required spellcheck="false"><button type="button" id="workspace-picker" class="subtle nui-button nui-button--compact nui-button--quiet" hidden aria-label="フォルダーを選択">参照…</button></div><div class="dialog-actions nui-dialog__actions"><button type="button" data-close="workspace-dialog" class="subtle nui-button nui-button--quiet" data-t="cancel"></button><button type="submit" class="primary nui-button nui-button--primary" data-t="add"></button></div></form></dialog>
+  <dialog class="glass form-dialog nui-dialog compact-form" id="manage-dialog" aria-labelledby="manage-heading"><form id="manage-form" method="dialog"><div class="dialog-heading nui-dialog__header"><h2 id="manage-heading" data-t="manageSession"></h2><button type="button" class="icon" data-close="manage-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><label for="session-alias" data-t="displayName"></label><input id="session-alias" class="nui-input" maxlength="200"><div class="session-links"><button type="button" class="subtle rust-preview-history nui-button nui-button--compact nui-button--quiet" id="manage-preview">保存履歴を閲覧</button><button type="button" id="manage-saved-replays" class="subtle nui-button nui-button--compact nui-button--quiet">保存した再生を開く</button><button type="button" id="archive-session" class="subtle nui-button nui-button--compact nui-button--quiet" data-t="archive"></button></div><details id="manage-details" class="nui-disclosure"><summary>会話の詳細と削除</summary><p id="session-identity" class="muted path"></p><div class="management-actions"><button type="button" id="delete-session" class="danger nui-button nui-button--destructive" data-t="deleteCliSession"></button></div></details><div class="dialog-actions nui-dialog__actions"><button type="button" data-close="manage-dialog" class="subtle nui-button nui-button--quiet" data-t="cancel"></button><button type="submit" class="primary nui-button nui-button--primary" data-t="save"></button></div></form></dialog>
   <dialog class="glass form-dialog nui-dialog compact-form" id="export-dialog" aria-labelledby="export-dialog-title"><form id="export-form" method="dialog"><div class="dialog-heading nui-dialog__header"><h2 id="export-dialog-title" data-t="exportLogs"></h2><button type="button" class="icon" data-close="export-dialog" title="閉じる" aria-label="閉じる"><svg class="i"><use href="#i-x"/></svg></button></div><div class="export-fields"><div><label for="export-scope" data-t="exportScope"></label><select id="export-scope" class="nui-input"><option value="current" data-t="currentSession"></option><option value="all" data-t="allSessions"></option></select></div><div><label for="export-format" data-t="format"></label><select id="export-format" class="nui-input"><option value="jsonl">JSONL</option><option value="markdown">Markdown</option></select></div></div><label class="check-label" hidden><input id="export-cli" type="checkbox" disabled><span data-t="includeCliEvents"></span></label><div class="dialog-actions nui-dialog__actions"><button type="button" data-close="export-dialog" class="subtle nui-button nui-button--quiet" data-t="cancel"></button><button type="submit" class="primary nui-button nui-button--primary" data-t="download"></button></div></form>
-    <div class="diagnostics-entry"><button id="open-diagnostics" type="button" class="subtle">診断ログを書き出す…</button></div>
+    <div class="diagnostics-entry"><button id="open-diagnostics" type="button" class="subtle nui-button nui-button--compact nui-button--quiet">診断ログを書き出す…</button></div>
   </dialog>
   <dialog id="diagnostics-dialog" class="glass form-dialog nui-dialog compact-form" aria-labelledby="diagnostics-title">
     <div class="dialog-heading nui-dialog__header"><h2 id="diagnostics-title">診断ログを書き出す</h2></div>
@@ -243,8 +243,8 @@
     <div class="dialog-heading nui-dialog__header"><h2 id="error-title">エラー</h2></div>
     <p id="error-message" aria-live="polite"></p>
     <p id="diagnostic-reference" hidden></p>
-    <div class="dialog-actions nui-dialog__actions"><button id="reopen-workspace" type="button" class="subtle" hidden>同じ作業場所で新しいチャット</button><button id="dismiss-error" type="button" class="primary nui-button nui-button--primary" autofocus>閉じる</button></div>
+    <div class="dialog-actions nui-dialog__actions"><button id="reopen-workspace" type="button" class="subtle nui-button nui-button--compact nui-button--quiet" hidden>同じ作業場所で新しいチャット</button><button id="dismiss-error" type="button" class="primary nui-button nui-button--primary" autofocus>閉じる</button></div>
   </dialog>
-  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="toast" class="toast nui-status" role="status" hidden></div>
 </body>
 </html>

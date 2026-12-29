@@ -1,4 +1,4 @@
-import { openDialog, closeDialog } from './vendor/notelligent-ui/notelligent-ui.mjs';
+import { openDialog, closeDialog, buttonProps, statusProps } from './vendor/notelligent-ui/notelligent-ui.mjs';
 // A bounded, read-only view of the current agent replay. It never reconciles
 // or modifies the application's saved history.
 const MAX_RECORDS = 8192,
@@ -123,6 +123,7 @@ export function createReplayViewer({ document, request, titleText = 'エージ�
   dialog.setAttribute('aria-labelledby', title.id);
   const status = make('p', 'muted');
   status.setAttribute('role', 'status');
+  status.className = statusProps({ className: status.className || '' }).className;
   const records = make('div', 'replay-viewer-records');
   records.setAttribute('role', 'region');
   records.setAttribute('aria-label', 'エージェントからの再生通知');
@@ -130,12 +131,16 @@ export function createReplayViewer({ document, request, titleText = 'エージ�
   const actions = make('div', 'replay-viewer-actions');
   const previous = make('button', 'subtle', '前の通知');
   previous.type = 'button';
+  previous.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   const next = make('button', 'subtle', '次の通知');
   next.type = 'button';
+  next.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   const latest = make('button', 'subtle', '最後の通知付近');
   latest.type = 'button';
+  latest.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   const close = make('button', 'subtle', '閉じる');
   close.type = 'button';
+  close.className = buttonProps({ variant: 'quiet', className: 'subtle' }).className;
   actions.append(previous, next, latest, close);
   dialog.append(title, status, records, actions);
   document.body.append(dialog);

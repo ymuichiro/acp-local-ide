@@ -195,6 +195,22 @@
   border-color: var(--nui-danger-text);
 }
 
+.nui-button.nui-filter-button[aria-pressed="true"],
+.nui-button.nui-filter-button[aria-pressed="true"]:is(:hover, :active) {
+  background-color: var(--nui-selection);
+  border-color: currentColor;
+}
+
+@media (forced-colors: active) {
+  .nui-button.nui-filter-button[aria-pressed="true"],
+  .nui-button.nui-filter-button[aria-pressed="true"]:is(:hover, :active) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
 .nui-button--compact {
   min-block-size: 2rem;
   padding-inline: 0.5rem;
@@ -214,6 +230,40 @@
   inline-size: 1.25em;
   block-size: 1.25em;
   flex: none;
+}
+
+.nui-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 1em;
+  block-size: 1em;
+  flex: none;
+  vertical-align: -0.125em;
+  border: 0.125em solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: nui-spin 0.8s linear infinite;
+}
+
+.nui-spinner[hidden] {
+  display: none;
+}
+
+@keyframes nui-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nui-spinner {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .nui-spinner {
+    /* Preserve a recognizable gap even if the browser replaces border colors. */
+    border-inline-end-style: none;
+  }
 }
 
 .nui-field {

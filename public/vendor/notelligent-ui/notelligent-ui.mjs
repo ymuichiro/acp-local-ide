@@ -49,6 +49,12 @@ export function buttonProps(options = {}) {
   };
 }
 
+export function filterButtonProps(options) {
+  const pressed = booleanOption(options?.pressed, "filter pressed state");
+  if (pressed === undefined) throw new TypeError("Filter pressed state is required");
+  return { ...buttonProps({ size: options.size, disabled: options.disabled, className: classes("nui-filter-button", options.className) }), "aria-pressed": pressed };
+}
+
 function addClasses(element, value, managed = []) {
   element.classList.remove(...managed);
   element.classList.add(...value.split(" ").filter(Boolean));
@@ -83,6 +89,9 @@ const paths = Object.freeze({
   "chevron-left": ["m15 6-6 6 6 6"],
   "chevron-right": ["m9 6 6 6-6 6"],
   "chevron-down": ["m6 9 6 6 6-6"],
+  logout: ["M12 4H5v16h7", "M10 12h12", "m18 8 4 4-4 4"],
+  trash: ["M4 6h16M9 6V3h6v3", "m6 6 1.5 15h9L18 6", "M10 10v7m4-7v7"],
+  download: ["M12 3v12", "m7 10 5 5 5-5", "M4 16v5h16v-5"],
 });
 
 export function iconPaths(name) {
@@ -194,6 +203,25 @@ export function applyStatus(element, options = {}) {
   addClasses(element, props.className, statusClasses);
   setOptionalAttribute(element, "role", props.role);
   setOptionalAttribute(element, "aria-atomic", props["aria-atomic"]);
+  return element;
+}
+
+export function spinnerProps(options) {
+  const className = classes("nui-spinner", options?.className);
+  if (options?.decorative === true && options.label === undefined) {
+    return { className, "aria-hidden": true };
+  }
+  if (options?.decorative !== undefined) throw new TypeError("Choose a spinner label or decorative spinner");
+  return { className, role: "progressbar", "aria-label": text(options?.label, "Spinner label") };
+}
+
+export function applySpinner(element, options) {
+  if (element.localName !== "span") throw new TypeError("Expected a spinner span");
+  const props = spinnerProps(options);
+  addClasses(element, props.className);
+  setOptionalAttribute(element, "role", props.role);
+  setOptionalAttribute(element, "aria-label", props["aria-label"]);
+  setOptionalAttribute(element, "aria-hidden", props["aria-hidden"]);
   return element;
 }
 

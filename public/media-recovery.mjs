@@ -1,3 +1,4 @@
+import { buttonProps, statusProps } from './vendor/notelligent-ui/notelligent-ui.mjs';
 // An unindexed name is not proof that an image is unused. Recovery only copies
 // a single verified file, and never deletes or modifies the source.
 import { mediaAssetMime } from './history.mjs';
@@ -175,12 +176,15 @@ export function createMediaRecovery({
 }) {
   const button = document.createElement('button');
   button.type = 'button';
+  button.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
   button.textContent = '未確認画像の一覧を表示';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
+  status.className = statusProps({ className: status.className || '' }).className;
   const rows = document.createElement('div');
   const more = document.createElement('button');
   more.type = 'button';
+  more.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
   more.textContent = 'さらに表示';
   more.hidden = true;
   const missing = document.createElement('section');
@@ -189,14 +193,17 @@ export function createMediaRecovery({
   heading.textContent = '欠落した画像の復旧';
   const missingButton = document.createElement('button');
   missingButton.type = 'button';
+  missingButton.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
   missingButton.className = 'missing-list';
   missingButton.textContent = '欠落した画像を確認';
   const missingStatus = document.createElement('p');
   missingStatus.setAttribute('role', 'status');
+  missingStatus.className = statusProps({ className: missingStatus.className || '' }).className;
   const missingRows = document.createElement('div');
   missingRows.className = 'missing-rows';
   const missingMore = document.createElement('button');
   missingMore.type = 'button';
+  missingMore.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
   missingMore.textContent = 'さらに表示';
   missingMore.hidden = true;
   missing.append(heading, missingButton, missingStatus, missingRows, missingMore);
@@ -247,6 +254,7 @@ export function createMediaRecovery({
         save = document.createElement('button');
       label.textContent = id;
       save.type = 'button';
+      save.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
       save.textContent = 'この画像を保存';
       save.setAttribute('aria-label', `${id} を保存`);
       save.addEventListener('click', () => {
@@ -333,6 +341,7 @@ export function createMediaRecovery({
       label.append(input);
       input.addEventListener('change', update);
       restore.type = 'button';
+      restore.className = buttonProps({ variant: 'primary', size: 'compact' }).className;
       restore.textContent = '選んだ画像で復旧';
       restore.setAttribute('aria-label', `${id} を選んだ画像で復旧`);
       restore.addEventListener('click', () => {

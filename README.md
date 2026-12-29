@@ -24,4 +24,4 @@ Apple シリコン搭載の Mac、Google Chrome、[インストールと認証�
 
 アプリ本体は [MIT License](LICENSE)、画面アイコンは [Lucide のライセンス](third_party/lucide/LICENSE) に従います。依存ライブラリーの通知は配布物に同梱しています。
 
-共通操作のスタイルは [Notelligent UI 1.1.0 の元ソースと検算手順](public/vendor/notelligent-ui/README.md) を参照してください。
+共通操作のスタイルは [Notelligent UI 1.2.0 の元ソースと検算手順](public/vendor/notelligent-ui/README.md) を参照してください。

@@ -39,6 +39,9 @@
   --nui-focus-color: var(--focus);
   --nui-input-border: var(--line-strong);
   --nui-surface-border: var(--glass-edge);
+  --nui-success-text: var(--positive);
+  --nui-warning-text: var(--warning);
+  --nui-danger-text: var(--negative);
   --nui-action: var(--action);
   --nui-on-action: var(--action-ink);
   /* Preserve the app's hue and white text contrast during interaction. */
@@ -74,15 +77,18 @@ textarea { resize: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 .panel { background: var(--surface); border: 0; border-radius: 0; }
 .icon { position: relative; display: inline-grid; align-items: center; justify-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0; border: 1px solid transparent; border-radius: 9px; color: var(--muted); }
-.icon.nui-button { min-inline-size: 0; font-weight: inherit; padding: 0; }
+.icon.nui-button { min-inline-size: 0; min-block-size: 0; font-weight: inherit; padding: 0; }
 .icon .nui-icon { inline-size: 18px; block-size: 18px; }
+.copy-button.nui-button, .attachment-remove.nui-button { min-inline-size: 0; min-block-size: 0; padding: 0; }
+.copy-button .nui-icon { inline-size: 16px; block-size: 16px; }
+.attachment-remove .nui-icon { inline-size: 13px; block-size: 13px; }
 .icon:enabled:hover { background: color-mix(in srgb, var(--ink) 5.5%, transparent); border-color: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 .icon:enabled:active { background: color-mix(in srgb, var(--ink) 9%, transparent); border-color: color-mix(in srgb, var(--ink) 13%, transparent); }
 .primary { display: inline-flex; min-height: 36px; min-inline-size: 0; padding: 7px 16px; font-size: 13px; line-height: inherit; }
 .primary, .send { border-radius: 10px; }
 .icon.primary { color: var(--action-ink); }
 .primary:disabled { cursor: not-allowed; opacity: .42; }
-.subtle, .small-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; gap: 6px; min-height: 32px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
+.subtle, .small-button { font-weight: inherit; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 10px; gap: 6px; min-height: 32px; padding: 6px 12px; font-size: 13px; color: var(--ink); }
 .subtle:enabled:hover, .small-button:enabled:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .subtle:enabled:active, .small-button:enabled:active { background: color-mix(in srgb, var(--ink) 9.5%, transparent); }
 kbd { font: 12px var(--mono); font-weight: 400; color: var(--muted); margin-left: auto; }
@@ -129,8 +135,7 @@ h1 { font-size: 14px; font-weight: 610; letter-spacing: -.25px; margin: 0; overf
 /* Keep loading within the conversation viewport; composer and header stay fixed. */
 .conversation-viewport { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; overflow: hidden; }
 .session-loading { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--surface); color: var(--ink); font-size: 12px; letter-spacing: .02em; }
-.loading-spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--line-strong); border-radius: 50%; animation: loading-rotate .8s linear infinite; }
-@keyframes loading-rotate { to { transform: rotate(360deg); } }
+.session-loading .nui-spinner { font-size: 16px; color: var(--muted); }
 .messages { width: 100%; max-width: 840px; margin: 0 auto; padding: 20px 24px; }
 .message { min-width: 0; margin: 0 0 12px; }
 .copy-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; margin-left: auto; color: var(--muted); border-radius: 8px; flex-shrink: 0; }
@@ -353,7 +358,7 @@ dialog input:focus, dialog select:focus { outline: 1px solid var(--focus); }
 body:has(#diagnostics-dialog[open]) #export-dialog { visibility: hidden; }
 body:has(#diagnostics-dialog[open]) #export-dialog::backdrop { background: transparent; }
 #diagnostics-dialog p { margin: 10px 0; }
-.toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); background: var(--selected); color: var(--ink); border-radius: 100px; padding: 9px 17px; font-size: 12px; box-shadow: var(--glass-shadow); }
+.toast { border-inline-start: 0; position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); background: var(--selected); color: var(--ink); border-radius: 100px; padding: 9px 17px; font-size: 12px; box-shadow: var(--glass-shadow); }
 .history-more { display: grid; margin: 14px auto 0; transform: rotate(180deg); }
 
 /* Stable chrome and work surfaces. Opening auxiliary panels never changes this grid. */
@@ -369,7 +374,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .app-version { font: 12px var(--mono); color: var(--muted); }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; }
 .brand-mark .i { width: 20px; height: 20px; }
-.yolo-badge { font: 12px/1.2 var(--mono); color: var(--muted); padding: 3px 5px; border: 1px solid var(--line-strong); border-radius: 3px; }
+.yolo-badge { background: none; font: 12px/1.2 var(--mono); color: var(--muted); padding: 3px 5px; border: 1px solid var(--line-strong); border-radius: 3px; }
 .notification-count { pointer-events: none; position: absolute; right: -3px; top: -4px; padding: 1px 4px; border-radius: 10px; background: var(--selected); color: var(--ink); min-width: 15px; font: 12px/1.4 var(--mono); text-align: center; }
 .rail { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-raised); }
 .rail .icon { width: 38px; height: 38px; border-radius: 9px; }
@@ -379,7 +384,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 #new-chat:hover { background: color-mix(in srgb, var(--ink) 8.5%, transparent); border-color: color-mix(in srgb, var(--ink) 12%, transparent); }
 #new-chat:active { background: color-mix(in srgb, var(--ink) 13%, transparent); }
 .main { grid-column: 2; grid-row: 2; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
-.active-session-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.active-session-state { padding: 0; background: none; font-weight: inherit; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .active-session-state .i { width: 13px; height: 13px; }
 .inspector-label { display: flex; align-items: center; gap: 8px; color: var(--ink); font: 600 14px var(--body); flex: 1; }
 .inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
@@ -439,6 +444,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
     --glass-shadow: none;
   }
 }
+.floating.nui-floating { padding: 0; }
 .floating { position: fixed; top: calc(var(--header-height) + 8px); z-index: 30; display: flex; flex-direction: column; max-height: calc(100dvh - var(--header-height) - 20px); overflow: hidden; animation: surface-in .18s ease-out; }
 .floating-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px 18px; gap: 8px; flex-shrink: 0; }
 .floating-heading h2 { min-width: 0; overflow-wrap: anywhere; font-size: 16px; margin: 0; font-weight: 580; }
@@ -479,9 +485,10 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .notification-preferences .is-active { background: var(--selected); color: var(--ink); }
 .notification-divider { height: 20px; width: 1px; background: var(--line-strong); margin: 0 3px; }
 .empty-list { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 12px; }
-.palette { position: fixed; top: min(15vh,120px); bottom: auto; margin: 0 auto; width: min(540px, calc(100vw - 24px)); max-height: min(600px,75dvh); padding: 10px; overflow: hidden; z-index: 40; }
+.palette { max-inline-size: calc(100vw - 24px); position: fixed; top: min(15vh,120px); bottom: auto; margin: 0 auto; width: min(540px, calc(100vw - 24px)); max-height: min(600px,75dvh); padding: 10px; overflow: hidden; z-index: 40; }
 .palette[open] { display: flex; flex-direction: column; animation: surface-in .18s ease-out; }
-.palette::backdrop { background: rgba(0,0,0,.10); }
+.palette.nui-dialog::backdrop { background: rgba(0,0,0,.10); }
+.filter-tabs .nui-filter-button { font-weight: inherit; }
 .palette-search { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--control); }
 .palette .palette-search input:not([type=checkbox]) { background: transparent; border: 0; border-radius: 0; width: 100%; font-size: 14px; padding: 10px 0; }
 .palette-search input:focus-visible { outline: 0; }
@@ -731,7 +738,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 }
 #workspace-menu button:focus-visible { outline-offset: -2px; }
 #workspace-list:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }
-#workspace-open { display: flex; gap: 6px; align-items: center; }
+#workspace-open, #workspace-manual { display: flex; gap: 6px; align-items: center; justify-content: flex-start; font-weight: inherit; }
 #new-options { padding: 14px; }
 #new-options:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 #new-options label:not(:first-child) { margin-top: 6px; }
@@ -822,6 +829,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   .composer-row .send.queued { min-width: 44px; }
   .rail .icon { min-width: 44px; min-height: 44px; }
   .header-actions .icon { min-width: 44px; min-height: 44px; }
+  :is(.floating, .inspector) .icon.nui-button { min-width: 44px; min-height: 44px; }
   #workspace-trigger, #config-toggle, #new-settings { min-height: 44px; }
   #workspace-menu button, .config-category, .config-choice, .config-back { min-height: 44px; }
 }
@@ -831,3 +839,5 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   .composer-row .prompt-wrap { flex-basis: 100%; order: -1; }
   .composer-row #run-indicator { margin: 0 3px 0 auto; }
 }
+
+.nui-status:empty { padding: 0; border-width: 0; }

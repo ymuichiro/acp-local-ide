@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { requestedStartupModel } from '../public/model.mjs';
+import { closeDialog } from '../public/vendor/notelligent-ui/notelligent-ui.mjs';
 
 // Exercise the actual open orchestration with a controlled event-stream state.
 // No browser, agent process, network, or user data is involved.
@@ -21,7 +22,10 @@ function fixture(reply, confirm = () => true) {
     displayedError: null,
     workspaceApprovalErrors: new WeakMap(),
     savedSessionRecoveries: new WeakMap(),
+    closeDialog,
     errorDialog: {
+      localName: 'dialog',
+      showModal() {},
       open: true,
       close() {
         this.open = false;
@@ -260,7 +264,15 @@ function resumeFixture(reply, storage = new Map()) {
   );
   scope.composingNew = false;
   scope.openDialog = (id) => dialogs.push(id);
-  scope.errorDialog = { close: () => {} };
+  scope.closeDialog = closeDialog;
+  scope.errorDialog = {
+    localName: 'dialog',
+    showModal() {},
+    open: true,
+    close() {
+      this.open = false;
+    }
+  };
   scope.savedSessionRecoveryWorkspace = recoveryWorkspace;
   const newChatStart = source.indexOf('function newChat(');
   const newChatEnd = source.indexOf('\nfunction revealConversation(', newChatStart);

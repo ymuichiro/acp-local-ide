@@ -1,4 +1,11 @@
-import { openDialog, closeDialog } from './vendor/notelligent-ui/notelligent-ui.mjs';
+import {
+  openDialog,
+  closeDialog,
+  buttonProps,
+  inputProps,
+  statusProps,
+  fieldProps
+} from './vendor/notelligent-ui/notelligent-ui.mjs';
 // A bounded, deliberately conservative view of ACP form elicitations.
 // The Rust backend remains authoritative and validates every answer again.
 import { visiblePermissionText } from './history.mjs';
@@ -8,6 +15,7 @@ const MAX_TEXT = 16 * 1024;
 const MAX_FIELDS = 32;
 const MAX_CHOICES = 128;
 const MAX_NUMBER = Number.MAX_SAFE_INTEGER;
+let fieldSequence = 0;
 const encoder = new TextEncoder();
 const bytes = (value) => encoder.encode(value).length;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -322,20 +330,26 @@ export function createFormCard(document, request, onAnswer, onFocusHandoff) {
   const composing = new Set();
   const status = make('p');
   status.setAttribute('role', 'status');
+  status.className = statusProps({ className: status.className || '' }).className;
   const review = make('pre');
   review.hidden = true;
   const reviewButton = make('button', '回答内容を確認');
   reviewButton.type = 'button';
+  reviewButton.className = buttonProps({ variant: 'primary' }).className;
   const sendButton = make('button', '回答を送信');
   sendButton.type = 'button';
+  sendButton.className = buttonProps({ variant: 'primary' }).className;
   sendButton.hidden = true;
   const editButton = make('button', '編集に戻る');
   editButton.type = 'button';
+  editButton.className = buttonProps({ variant: 'quiet' }).className;
   editButton.hidden = true;
   const declineButton = make('button', '回答を拒否');
   declineButton.type = 'button';
+  declineButton.className = buttonProps({ variant: 'secondary' }).className;
   const cancelButton = make('button', 'キャンセル');
   cancelButton.type = 'button';
+  cancelButton.className = buttonProps({ variant: 'secondary' }).className;
   const resetReview = () => {
     reviewValue = null;
     review.hidden = true;
@@ -350,7 +364,22 @@ export function createFormCard(document, request, onAnswer, onFocusHandoff) {
     const label = make('label');
     label.append(make('span', `${field.title}${field.required ? '（必須）' : '（任意）'}`));
     group.append(label);
-    if (field.description) group.append(make('p', field.description));
+    const sharedField = field.description
+      ? fieldProps({ id: `elicitation-field-${++fieldSequence}`, description: true })
+      : null;
+    if (sharedField) {
+      const description = make('p', field.description);
+      Object.assign(description, sharedField.description);
+      group.append(description);
+    }
+    const styleInput = (input) => {
+      input.className = inputProps().className;
+      if (sharedField) {
+        input.id = sharedField.control.id;
+        input.setAttribute('aria-describedby', sharedField.control['aria-describedby']);
+        label.htmlFor = sharedField.label.htmlFor;
+      }
+    };
     let include = null;
     const inputs = make('fieldset');
     if (!field.required) {
@@ -369,6 +398,7 @@ export function createFormCard(document, request, onAnswer, onFocusHandoff) {
     let reader;
     if (field.kind === 'array') {
       inputs.setAttribute('aria-label', visiblePermissionText(field.title || field.name));
+      if (sharedField) inputs.setAttribute('aria-describedby', sharedField.description.id);
       const selected = [];
       for (const option of field.options) {
         const choiceLabel = make('label');
@@ -383,6 +413,7 @@ export function createFormCard(document, request, onAnswer, onFocusHandoff) {
       reader = () => selected.filter(({ input }) => input.checked).map(({ value }) => value);
     } else if (field.kind === 'boolean' || field.options) {
       const input = make('select');
+      styleInput(input);
       const choices =
         field.kind === 'boolean'
           ? [
@@ -409,6 +440,7 @@ export function createFormCard(document, request, onAnswer, onFocusHandoff) {
       };
     } else {
       const input = make(field.kind === 'string' ? 'textarea' : 'input');
+      styleInput(input);
       if (field.kind !== 'string') {
         input.type = 'text';
         input.inputMode = 'decimal';

@@ -1,3 +1,4 @@
+import { buttonProps, statusProps } from './vendor/notelligent-ui/notelligent-ui.mjs';
 import { requestApi } from './login.mjs';
 import { historyImageUrl, historyMediaUrl, visiblePermissionText } from './history.mjs';
 import { contentText } from './model.mjs';
@@ -101,7 +102,9 @@ export function createMessageContent({ document, context }) {
     const button = node('button', media.inline ? `${label}を表示` : 'ファイルを保存');
     const status = node('p');
     status.setAttribute('role', 'status');
+    status.className = statusProps({ className: status.className || '' }).className;
     button.type = 'button';
+    button.className = buttonProps({ variant: 'quiet', size: 'compact' }).className;
     button.addEventListener('click', async () => {
       const current = currentContext();
       if (!controls.isConnected || !current || !current.valid() || button.disabled) return;

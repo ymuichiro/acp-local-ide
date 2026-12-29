@@ -3,6 +3,8 @@ import {
   createIcon,
   createButton,
   inputProps,
+  filterButtonProps,
+  statusProps,
   openDialog as openNativeDialog,
   closeDialog
 } from './vendor/notelligent-ui/notelligent-ui.mjs';
@@ -423,7 +425,7 @@ function el(tag, className = '', text) {
   const references = el('div', 'rust-references');
   references.id = 'rust-references';
   references.hidden = true;
-  const status = el('p', 'muted');
+  const status = el('p', statusProps({ className: 'muted' }).className);
   status.id = 'rust-reference-status';
   status.setAttribute('aria-live', 'polite');
   const list = el('div');
@@ -442,18 +444,18 @@ function el(tag, className = '', text) {
   results.id = 'rust-mention-results';
   menu.append(note, results);
   $('commands').after(menu);
-  const discovery = el('details', 'rust-discovery');
+  const discovery = el('details', 'rust-discovery nui-disclosure');
   discovery.id = 'rust-discovery';
   const heading = el('summary', '', 'エージェントの会話を探す');
-  const search = el('button', 'subtle', '候補を更新');
+  const search = createButton(document, '候補を更新', { variant: 'quiet', size: 'compact', className: 'subtle' });
   search.id = 'rust-discovery-search';
   search.type = 'button';
-  const discoveryStatus = el('p', 'muted');
+  const discoveryStatus = el('p', statusProps({ className: 'muted' }).className);
   discoveryStatus.id = 'rust-discovery-status';
   discoveryStatus.setAttribute('aria-live', 'polite');
   const discoveryResults = el('div');
   discoveryResults.id = 'rust-discovery-results';
-  const more = el('button', 'subtle', '続きを表示');
+  const more = createButton(document, '続きを表示', { variant: 'quiet', size: 'compact', className: 'subtle' });
   more.id = 'rust-discovery-more';
   more.type = 'button';
   more.hidden = true;
@@ -469,21 +471,25 @@ function el(tag, className = '', text) {
   });
   const cleanup = el('section');
   cleanup.id = 'rust-media-cleanup';
-  const cleanupStatus = el('p', 'muted');
+  const cleanupStatus = el('p', statusProps({ className: 'muted' }).className);
   cleanupStatus.id = 'rust-media-cleanup-status';
   cleanupStatus.setAttribute('aria-live', 'polite');
-  const cleanupRetry = el('button', 'subtle', '画像の削除を再試行');
+  const cleanupRetry = createButton(document, '画像の削除を再試行', {
+    variant: 'quiet',
+    size: 'compact',
+    className: 'subtle'
+  });
   cleanupRetry.id = 'rust-media-cleanup-retry';
   cleanupRetry.type = 'button';
   cleanup.append(cleanupStatus, cleanupRetry);
   discovery.after(cleanup);
   cleanupRetry.addEventListener('click', (event) => guard(retryRustMediaCleanup)(event));
-  const audit = el('details', 'rust-discovery');
+  const audit = el('details', 'rust-discovery nui-disclosure');
   audit.id = 'rust-media-audit';
-  const auditStatus = el('p', 'muted');
+  const auditStatus = el('p', statusProps({ className: 'muted' }).className);
   auditStatus.id = 'rust-media-audit-status';
   auditStatus.setAttribute('aria-live', 'polite');
-  const auditButton = el('button', 'subtle', '画像を検査');
+  const auditButton = createButton(document, '画像を検査', { variant: 'quiet', size: 'compact', className: 'subtle' });
   auditButton.id = 'rust-media-audit-button';
   auditButton.type = 'button';
   const recoveryRoot = el('div');
@@ -515,12 +521,16 @@ function el(tag, className = '', text) {
     if (!audit.open) invalidateRustMediaAudit();
     else rustMediaRecovery?.update();
   });
-  const privacy = el('details', 'rust-discovery');
+  const privacy = el('details', 'rust-discovery nui-disclosure');
   privacy.id = 'rust-privacy';
-  const storageButton = el('button', 'subtle', '保存先を確認');
+  const storageButton = createButton(document, '保存先を確認', {
+    variant: 'quiet',
+    size: 'compact',
+    className: 'subtle'
+  });
   storageButton.id = 'rust-storage-button';
   storageButton.type = 'button';
-  const storageStatus = el('p', 'muted');
+  const storageStatus = el('p', statusProps({ className: 'muted' }).className);
   storageStatus.id = 'rust-storage-status';
   storageStatus.setAttribute('aria-live', 'polite');
   privacy.append(el('summary', '', 'データの保存先'), storageButton, storageStatus);
@@ -541,7 +551,7 @@ function el(tag, className = '', text) {
   });
   const yoloLabel = el('label', 'check-label');
   const modeLabel = el('label', 'config-control');
-  const modeSelect = el('select');
+  const modeSelect = el('select', inputProps().className);
   modeSelect.id = 'rust-mode-select';
   modeSelect.setAttribute('aria-label', T.mode);
   modeLabel.hidden = true;
@@ -553,13 +563,17 @@ function el(tag, className = '', text) {
   yoloLabel.append(yoloInput, el('span', '', 'この会話で CLI の全許可を要求'));
   const modelLabel = el('label', '', 'モデル ID（任意）');
   modelLabel.htmlFor = 'rust-new-model';
-  const modelInput = el('input');
+  const modelInput = el('input', inputProps().className);
   modelInput.id = 'rust-new-model';
   modelInput.autocomplete = 'off';
   modelInput.maxLength = 256;
   modelInput.placeholder = '例: gpt-6-luna';
   $('new-options').append(modelLabel, modelInput, yoloLabel);
-  const yoloResume = el('button', 'subtle', '全許可を要求して再開');
+  const yoloResume = createButton(document, '全許可を要求して再開', {
+    variant: 'quiet',
+    size: 'compact',
+    className: 'subtle'
+  });
   yoloResume.id = 'rust-resume-yolo';
   yoloResume.type = 'button';
   yoloResume.hidden = true;
@@ -567,7 +581,11 @@ function el(tag, className = '', text) {
   yoloResume.addEventListener('click', (event) =>
     guard(() => previewSession && resumeRustSession(previewSession, true))(event)
   );
-  const modelResume = el('button', 'subtle', 'モデルを指定して再開');
+  const modelResume = createButton(document, 'モデルを指定して再開', {
+    variant: 'quiet',
+    size: 'compact',
+    className: 'subtle'
+  });
   modelResume.id = 'rust-resume-model';
   modelResume.type = 'button';
   modelResume.hidden = true;
@@ -595,7 +613,7 @@ function el(tag, className = '', text) {
   resumeDialog.append(resumeForm);
   document.body.append(resumeDialog);
   let resumeRequest = null;
-  cancel.addEventListener('click', () => resumeDialog.close());
+  cancel.addEventListener('click', () => closeDialog(resumeDialog));
   resumeDialog.addEventListener('close', () => {
     resumeRequest = null;
     resumeInput.value = '';
@@ -638,21 +656,41 @@ function el(tag, className = '', text) {
         token !== request.credential ||
         !rustSavedHistoryCurrent(request.row)
       ) {
-        resumeDialog.close();
+        closeDialog(resumeDialog);
         throw new Error('会話または状態が変わりました。もう一度選択してください。');
       }
-      resumeDialog.close();
+      closeDialog(resumeDialog);
       await resumeRustSession(request.row, false, model);
     })(event)
   );
 }
 const rustReplayWarning = el('div', 'conversation-notice replay-warning');
-const rustReplayButton = el('button', 'subtle', '再生を JSONL に書き出す');
-const rustReplayStore = el('button', 'subtle', '再生を SQLite に保存');
-const rustReplayCompare = el('button', 'subtle', '本文・ツール・画像・参照を比較');
-const rustReplayView = el('button', 'subtle', 'エージェント側の履歴を見る');
-const rustReplayRecover = el('button', 'subtle', '再生の続きを復旧');
-const rustReplayCompareStatus = el('p', 'muted');
+const rustReplayButton = createButton(document, '再生を JSONL に書き出す', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
+const rustReplayStore = createButton(document, '再生を SQLite に保存', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
+const rustReplayCompare = createButton(document, '本文・ツール・画像・参照を比較', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
+const rustReplayView = createButton(document, 'エージェント側の履歴を見る', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
+const rustReplayRecover = createButton(document, '再生の続きを復旧', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
+const rustReplayCompareStatus = el('p', statusProps({ className: 'muted' }).className);
 let rustReplayCompareBusy = false,
   rustReplayStoreBusy = false,
   rustReplayRecoverBusy = false;
@@ -670,9 +708,13 @@ const rustReplayLibrary = createReplayLibrary({
     }),
   confirm: (message) => rustReplayConfirmation.ask(message)
 });
-const rustGoalNotice = el('p', 'muted');
-const rustNotificationNotice = el('p', 'muted');
-const rustNotificationMore = el('button', 'subtle', '以前の通知を読み込む');
+const rustGoalNotice = el('p', statusProps({ className: 'muted' }).className);
+const rustNotificationNotice = el('p', statusProps({ className: 'muted' }).className);
+const rustNotificationMore = createButton(document, '以前の通知を読み込む', {
+  variant: 'quiet',
+  size: 'compact',
+  className: 'subtle'
+});
 if (rustNotificationNotice) {
   rustNotificationNotice.id = 'rust-notification-notice';
   rustNotificationNotice.setAttribute('aria-live', 'polite');
@@ -689,7 +731,7 @@ if (rustGoalNotice) {
 if (rustReplayWarning) {
   rustReplayWarning.hidden = true;
   rustReplayWarning.setAttribute('role', 'status');
-  const details = el('details', 'replay-details');
+  const details = el('details', 'replay-details nui-disclosure');
   const summary = el('summary', '', 'エージェント側の再生履歴とローカル履歴の照合は未完了です。');
   const replayActions = el('div', 'replay-actions');
   rustReplayRecover.id = 'rust-recover-agent-replay';
@@ -714,7 +756,8 @@ function icon(name) {
   return svg;
 }
 function iconControl(button, name, label) {
-  button.replaceChildren(icon(name));
+  applyButton(button, { variant: 'quiet', size: 'compact', className: 'nui-button--icon' });
+  button.replaceChildren(name === 'x' ? createIcon(document, 'close') : icon(name));
   button.title = label;
   button.setAttribute('aria-label', label);
   return button;
@@ -1789,7 +1832,7 @@ function renderPromptQueue() {
     if (meta.length) content.append(el('div', 'prompt-queue-meta', meta.join('・')));
     item.append(content);
     const actions = el('div', 'prompt-queue-actions');
-    const edit = el('button', 'subtle', '編集');
+    const edit = createButton(document, '編集', { variant: 'quiet', size: 'compact', className: 'subtle' });
     edit.type = 'button';
     edit.disabled = sending || !!entry.uncertain || !!queue.edit;
     edit.addEventListener('click', () => {
@@ -1797,7 +1840,7 @@ function renderPromptQueue() {
       renderPromptQueue();
       list.querySelector('textarea')?.focus();
     });
-    const remove = el('button', 'subtle', '削除');
+    const remove = createButton(document, '削除', { variant: 'quiet', size: 'compact', className: 'subtle' });
     remove.type = 'button';
     remove.disabled = sending;
     remove.addEventListener('click', () => {
@@ -1808,7 +1851,7 @@ function renderPromptQueue() {
     item.append(actions);
     if (queue.edit?.entry === entry) {
       const form = el('form', 'prompt-queue-edit');
-      const field = el('textarea');
+      const field = el('textarea', inputProps().className);
       field.rows = 3;
       field.setAttribute('aria-label', '待機中のメッセージを編集');
       field.value = queue.edit.text;
@@ -1816,9 +1859,9 @@ function renderPromptQueue() {
         queue.edit.text = field.value;
       });
       const buttons = el('div', 'prompt-queue-actions');
-      const save = el('button', 'subtle', T.save);
+      const save = createButton(document, T.save, { variant: 'quiet', size: 'compact', className: 'subtle' });
       save.type = 'submit';
-      const cancel = el('button', 'subtle', T.cancel);
+      const cancel = createButton(document, T.cancel, { variant: 'quiet', size: 'compact', className: 'subtle' });
       cancel.type = 'button';
       const finishEditing = () => {
         queue.edit = null;
@@ -1845,7 +1888,11 @@ function renderPromptQueue() {
       ]) {
         for (const [index, label] of labels.entries()) {
           const attachment = el('div', 'prompt-queue-edit-attachment');
-          const removeAttachment = el('button', 'subtle', '削除');
+          const removeAttachment = createButton(document, '削除', {
+            variant: 'quiet',
+            size: 'compact',
+            className: 'subtle'
+          });
           removeAttachment.type = 'button';
           removeAttachment.setAttribute('aria-label', `${label} を待機中のメッセージから削除`);
           const value = queue.edit[kind][index];
@@ -2781,7 +2828,11 @@ async function discoverRustSessions(more) {
       else if (item.deletedLocally) card.append(el('p', 'muted', 'このアプリから削除済み'));
       else if (!page.canLoad) card.append(el('p', 'muted', 'このエージェントは再開に対応していません'));
       else {
-        const add = el('button', 'small-button', 'アプリに登録');
+        const add = createButton(document, 'アプリに登録', {
+          variant: 'quiet',
+          size: 'compact',
+          className: 'small-button'
+        });
         add.type = 'button';
         add.addEventListener(
           'click',
@@ -2919,7 +2970,11 @@ async function renderHistory(generation) {
         }
       })
     );
-    const manage = el('button', 'icon session-manage-trigger', '⋯');
+    const manage = createButton(document, '⋯', {
+      variant: 'quiet',
+      size: 'compact',
+      className: 'icon session-manage-trigger'
+    });
     manage.title = '会話を管理';
     manage.type = 'button';
     manage.dataset.sessionAction = 'manage';
@@ -3080,7 +3135,7 @@ function makeMessage(item) {
     })
   );
   if (['tool', 'thought', 'plan'].includes(kind)) {
-    const details = el('details', 'step');
+    const details = el('details', 'step nui-disclosure');
     details.open = kind === 'plan';
     const summary = el('summary');
     summary.append(el('span', 'step-label'), el('span', 'step-status'), button);
@@ -3089,7 +3144,11 @@ function makeMessage(item) {
     article.append(details);
   } else if (kind === 'notice') {
     article.append(el('div', 'notice'), button);
-    const raw = el('button', 'subtle raw-history-export', 'この記録を元のまま保存');
+    const raw = createButton(document, 'この記録を元のまま保存', {
+      variant: 'quiet',
+      size: 'compact',
+      className: 'subtle raw-history-export'
+    });
     raw.type = 'button';
     article._rawExport = raw;
     raw.addEventListener(
@@ -3378,7 +3437,7 @@ function renderPermissions() {
       item.append(el('strong', '', row.label), el('pre', '', row.value));
       card.append(item);
     }
-    const details = el('details');
+    const details = el('details', 'nui-disclosure');
     details.append(
       el('summary', '', 'エージェントが提示した全詳細'),
       el(
@@ -3422,11 +3481,10 @@ function renderPermissions() {
       }
     };
     for (const choice of permissionActions(p.choices)) {
-      const button = el(
-        'button',
-        choice.kind === 'allow_once' ? 'primary permission-allow nui-button nui-button--primary' : 'subtle',
-        choice.label
-      );
+      const button = createButton(document, choice.label, {
+        variant: choice.kind === 'allow_once' ? 'primary' : 'quiet',
+        className: choice.kind === 'allow_once' ? 'primary permission-allow' : 'subtle'
+      });
       button.addEventListener(
         'click',
         guard(() => answer(choice.optionId, button))
@@ -3434,7 +3492,7 @@ function renderPermissions() {
       actions.append(button);
     }
     card.append(actions);
-    const status = el('p', 'muted');
+    const status = el('p', statusProps({ className: 'muted' }).className);
     status.setAttribute('role', 'status');
     card.append(status);
     $('permission-tray').append(card);
@@ -4438,7 +4496,7 @@ async function openRustSession(
             resumeError.boot === S.bootId))
       ) {
         displayedError = null;
-        errorDialog.close();
+        closeDialog(errorDialog);
       }
       if (!saved && selectedDraft === firstDraft) {
         drafts.delete(firstDraft);
@@ -5038,7 +5096,7 @@ function renderRustReferences() {
   for (const [index, reference] of rustReferences.entries()) {
     const item = el('span', 'rust-reference');
     item.append(el('span', '', reference.path));
-    const remove = el('button', 'subtle', '削除');
+    const remove = createButton(document, '削除', { variant: 'quiet', size: 'compact', className: 'subtle' });
     remove.type = 'button';
     remove.setAttribute('aria-label', `${reference.path} の参照を削除`);
     remove.disabled = !!previewSession || pending;
@@ -5292,12 +5350,20 @@ function openManage(selected) {
   $('archive-session').disabled = false;
   $('delete-session').disabled = true;
   if (!$('rust-agent-delete-status')) {
-    const notice = el('p', 'muted');
+    const notice = el('p', statusProps({ className: 'muted' }).className);
     notice.id = 'rust-agent-delete-status';
-    const review = el('button', 'subtle', '削除結果の確認を記録');
+    const review = createButton(document, '削除結果の確認を記録', {
+      variant: 'quiet',
+      size: 'compact',
+      className: 'subtle'
+    });
     review.id = 'rust-agent-delete-review';
     review.type = 'button';
-    const localDelete = el('button', 'danger', 'アプリ内の会話データを削除');
+    const localDelete = createButton(document, 'アプリ内の会話データを削除', {
+      variant: 'destructive',
+      size: 'compact',
+      className: 'danger'
+    });
     localDelete.id = 'rust-local-delete';
     localDelete.type = 'button';
     review.addEventListener('click', guard(reviewRustAgentDeletion));
@@ -5532,7 +5598,7 @@ async function deleteRustLocalSession() {
     }
     confirmed = true;
     finishMediaDeletion();
-    if (rustManageEdit === edit && $('manage-dialog').open) $('manage-dialog').close();
+    if (rustManageEdit === edit && $('manage-dialog').open) closeDialog($('manage-dialog'));
     try {
       await refreshRustManageLists();
     } catch (error) {
@@ -5599,7 +5665,7 @@ async function saveRustSessionLabels(archiving) {
     }
     const credential = token;
     await refreshRustLists(credential, () => online && token === credential);
-    if (rustManageEdit === edit && $('manage-dialog').open) $('manage-dialog').close();
+    if (rustManageEdit === edit && $('manage-dialog').open) closeDialog($('manage-dialog'));
   } finally {
     setRustManageBusy(edit, false);
   }
@@ -6008,7 +6074,7 @@ async function downloadRustExport() {
       throw error;
     }
     if (intent === exportIntentGeneration && $('export-dialog').open) {
-      $('export-dialog').close();
+      closeDialog($('export-dialog'));
       toast(T.saved);
     }
   } finally {
@@ -6221,14 +6287,17 @@ function renderNotifications(force = false) {
       guard(() => openNotification(notice))
     );
     const entry = el('div', 'notification-entry');
-    const remove = el('button', 'icon notification-remove');
+    const remove = el(
+      'button',
+      'icon notification-remove nui-button nui-button--quiet nui-button--compact nui-button--icon'
+    );
     remove.type = 'button';
     remove.dataset.noticeId = notice.id;
     remove.dataset.noticeAction = 'delete';
     remove.title = '通知を削除';
     remove.setAttribute('aria-label', `${label}の通知を削除`);
     remove.disabled = !online || !rustNotificationsReady || rustNotificationDeletes.has(notice.id);
-    remove.append(icon('x'));
+    remove.append(createIcon(document, 'close'));
     remove.addEventListener(
       'click',
       guard(() => deleteRustNotification(notice))
@@ -6461,7 +6530,13 @@ function renderPalette(preserveSelection = true) {
     results.append(el('p', 'empty-list', '\u8a72\u5f53\u3059\u308b\u9805\u76ee\u306f\u3042\u308a\u307e\u305b\u3093'));
   updatePaletteCursor(false);
   for (const button of $('palette-filters').querySelectorAll('button'))
-    button.setAttribute('aria-pressed', String(button.dataset.category === paletteCategory));
+    setFilterPressed(button, button.dataset.category === paletteCategory);
+}
+function setFilterPressed(button, pressed) {
+  const props = filterButtonProps({ pressed, size: 'compact', disabled: button.disabled });
+  button.className = props.className;
+  button.type = props.type;
+  button.setAttribute('aria-pressed', String(props['aria-pressed']));
 }
 function updatePaletteCursor(scroll = true) {
   const nodes = [...$('palette-results').querySelectorAll('[role="option"]')];
@@ -6609,6 +6684,19 @@ $('resume-view').addEventListener(
 );
 $('load-older').addEventListener('click', guard(loadOlder));
 
+for (const button of document.querySelectorAll('[data-shared-icon]')) {
+  const svg = createIcon(document, button.dataset.sharedIcon);
+  svg.classList.add('i');
+  button.replaceChildren(svg);
+}
+
+for (const button of document.querySelectorAll('[data-shared-leading-icon]')) {
+  const previous = button.querySelector('svg');
+  const svg = createIcon(document, button.dataset.sharedLeadingIcon);
+  svg.classList.add('i');
+  previous?.replaceWith(svg);
+}
+
 for (const button of document.querySelectorAll('[data-close]')) {
   if (button.classList.contains('icon')) {
     applyButton(button, { variant: 'quiet', size: 'compact', className: 'nui-button--icon' });
@@ -6715,7 +6803,7 @@ async function registerWorkspace(path, current) {
   const credential = token;
   await refreshRustLists(credential, () => online && token === credential);
   if (current()) {
-    if ($('workspace-dialog').open) $('workspace-dialog').close();
+    if ($('workspace-dialog').open) closeDialog($('workspace-dialog'));
     choosePath(preview.canonicalPath);
     toast(T.saved);
   }
@@ -6806,7 +6894,7 @@ $('workspace-form').addEventListener(
 $('connect').addEventListener(
   'click',
   guard(() => {
-    $('history-tools-dialog').close();
+    closeDialog($('history-tools-dialog'));
     if (S.active) return resumeSession(S.active);
     newChat();
   })
@@ -7160,7 +7248,7 @@ $('manage-preview').addEventListener(
     const row = rustManagedRow(rustManageEdit);
     if (!row || row.deleted || rustManageEdit.saving || !online || sessionIdentity(row) === sessionIdentity(S.active))
       return;
-    $('manage-dialog').close();
+    closeDialog($('manage-dialog'));
     return previewHistory(row);
   })
 );
@@ -7168,7 +7256,7 @@ $('manage-saved-replays').addEventListener('click', guard(openManagedReplayLibra
 if (rustReplayCompare) rustReplayCompare.addEventListener('click', guard(compareAgentReplay));
 if (rustReplayRecover) rustReplayRecover.addEventListener('click', guard(recoverAgentReplay));
 if (rustReplayView) rustReplayView.addEventListener('click', guard(viewAgentReplay));
-$('dismiss-error').addEventListener('click', () => errorDialog.close());
+$('dismiss-error').addEventListener('click', () => closeDialog(errorDialog));
 errorDialog.addEventListener('close', () => {
   if (!errorDialog.open) displayedError = null;
 });
@@ -7178,7 +7266,7 @@ $('reopen-workspace').addEventListener('click', () => {
     $('reopen-workspace').hidden = true;
     return;
   }
-  errorDialog.close();
+  closeDialog(errorDialog);
   newChat(workspace);
 });
 const diagnosticsDialog = $('diagnostics-dialog');
@@ -7214,7 +7302,7 @@ saveDiagnosticsButton.addEventListener(
       link.href = url;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      diagnosticsDialog.close();
+      closeDialog(diagnosticsDialog);
     } catch (error) {
       if (!controller.signal.aborted) throw error;
     } finally {
@@ -7397,8 +7485,7 @@ if (rustNotificationMore)
 for (const button of $('notification-filters').querySelectorAll('button'))
   button.addEventListener('click', () => {
     notificationFilter = button.dataset.filter;
-    for (const b of $('notification-filters').querySelectorAll('button'))
-      b.setAttribute('aria-pressed', String(b === button));
+    for (const b of $('notification-filters').querySelectorAll('button')) setFilterPressed(b, b === button);
     renderNotifications();
   });
 $('palette-search').addEventListener('input', () => {

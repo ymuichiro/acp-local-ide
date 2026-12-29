@@ -3504,13 +3504,13 @@ fn build_router(
             router
                 .route("/app.mjs", get(existing_preview_script))
                 .route("/style.css", get(existing_preview_style))
-                .route("/notelligent-ui.css", get(notelligent_style))
                 .route("/git-review.mjs", get(git_review_script))
                 .route("/activity.mjs", get(activity_script))
                 .route("/submission.mjs", get(existing_submission_script))
         }
     };
     let routes = routes
+        .route("/notelligent-ui.css", get(notelligent_style))
         .route(
             "/vendor/notelligent-ui/notelligent-ui.mjs",
             get(notelligent_script),
@@ -4558,6 +4558,27 @@ mod tests {
                 .to_vec(),
         )?;
         assert!(default_html.contains("/dev-app.mjs"));
+        assert!(default_html.contains("/notelligent-ui.css"));
+        for (path, expected) in [
+            (
+                "/notelligent-ui.css",
+                include_str!("../public/vendor/notelligent-ui/notelligent-ui.css"),
+            ),
+            (
+                "/vendor/notelligent-ui/notelligent-ui.mjs",
+                include_str!("../public/vendor/notelligent-ui/notelligent-ui.mjs"),
+            ),
+        ] {
+            let response = standard
+                .clone()
+                .oneshot(request(Method::GET, path).body(Body::empty())?)
+                .await?;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.into_body().collect().await?.to_bytes().as_ref(),
+                expected.as_bytes()
+            );
+        }
         let commands = standard
             .clone()
             .oneshot(request(Method::GET, "/commands.mjs").body(Body::empty())?)
