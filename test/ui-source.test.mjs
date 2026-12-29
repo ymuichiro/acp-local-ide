@@ -91,7 +91,7 @@ test('Handoff palette, floating regions, neutral opaque work surfaces and reduce
   assert.match(css, /\.glass, \.commands \{[^}]*backdrop-filter: var\(--glass-filter\)/s);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(js, /openNotification/);
-  assert.match(js, /palette\.showModal|panel\.showModal/);
+  assert.match(js, /openNativeDialog\(panel, \{ trigger: null \}\)/);
 });
 
 test('Composer symmetric padding and immediate session loading feedback are present', () => {
@@ -238,11 +238,21 @@ test('Rail and list selections use one fill, retaining focus and forced color cu
 });
 
 test('the fixed Notelligent UI source is provided before application theme overrides', () => {
-  const stylesheet = readFileSync(new URL('../public/vendor/notelligent-ui/notelligent-ui.css', import.meta.url));
-  const expected = readFileSync(new URL('../public/vendor/notelligent-ui/SHA256SUMS', import.meta.url), 'utf8').split(
-    /\s+/
-  )[0];
-  assert.equal(createHash('sha256').update(stylesheet).digest('hex'), expected);
+  const directory = new URL('../public/vendor/notelligent-ui/', import.meta.url);
+  const checksums = readFileSync(new URL('SHA256SUMS', directory), 'utf8').trim().split('\n');
+  assert.deepEqual(
+    checksums.map((line) => line.split(/\s+/)[1]),
+    ['notelligent-ui.css', 'notelligent-ui.mjs', 'notelligent-ui.d.mts']
+  );
+  for (const line of checksums) {
+    const [expected, name] = line.split(/\s+/);
+    assert.equal(
+      createHash('sha256')
+        .update(readFileSync(new URL(name, directory)))
+        .digest('hex'),
+      expected
+    );
+  }
   assert.match(html, /href="\/notelligent-ui\.css"[\s\S]*href="\/style\.css"/);
   assert.match(html, /id="send"[^>]*class="send nui-button nui-button--primary"/);
   assert.match(css, /--nui-action: var\(--action\)/);

@@ -32,6 +32,7 @@ def pe_with_ui(
                 "public/style.css",
                 "public/git-review.mjs",
                 "public/vendor/notelligent-ui/notelligent-ui.css",
+                "public/vendor/notelligent-ui/notelligent-ui.mjs",
             )
         )
     )

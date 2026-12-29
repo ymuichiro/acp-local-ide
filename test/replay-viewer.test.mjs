@@ -35,8 +35,24 @@ test('replay pages require an exact target and contiguous bounded positions', ()
 });
 
 class Element {
-  constructor(tag) {
+  constructor(tag, ownerDocument) {
+    this.ownerDocument = ownerDocument;
+    this.type = tag === 'button' ? 'submit' : '';
+    this.isConnected = true;
+    this.className = '';
+    this.classList = {
+      remove: (...classes) => {
+        this.className = this.className
+          .split(' ')
+          .filter((entry) => !classes.includes(entry))
+          .join(' ');
+      },
+      add: (...classes) => {
+        this.className = [...new Set([...this.className.split(' ').filter(Boolean), ...classes])].join(' ');
+      }
+    };
     this.tag = tag;
+    this.localName = tag;
     this.children = [];
     this.listeners = {};
     this.textContent = '';
@@ -52,13 +68,30 @@ class Element {
   addEventListener(name, callback) {
     (this.listeners[name] ??= []).push(callback);
   }
+  removeEventListener(name, listener) {
+    this.listeners[name] = (this.listeners[name] ?? []).filter((entry) => entry !== listener);
+  }
   fire(name) {
     for (const callback of this.listeners[name] ?? []) callback({ target: this });
   }
   click() {
     if (!this.disabled) this.fire('click');
   }
-  focus() {}
+  contains(element) {
+    return this === element || this.children.some((child) => child.contains(element));
+  }
+  matches(selector) {
+    return selector === ':disabled' && !!this.disabled;
+  }
+  closest() {
+    return null;
+  }
+  getClientRects() {
+    return this.isConnected ? [{}] : [];
+  }
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
   showModal() {
     this.open = true;
   }
@@ -67,7 +100,13 @@ class Element {
     this.fire('close');
   }
 }
-const makeDocument = () => ({ body: new Element('body'), createElement: (tag) => new Element(tag) });
+const makeDocument = () => {
+  const document = { defaultView: { getComputedStyle: () => ({ visibility: 'visible' }) } };
+  document.createElement = (tag) => new Element(tag, document);
+  document.body = document.createElement('body');
+  document.activeElement = document.body;
+  return document;
+};
 function find(node, predicate) {
   if (predicate(node)) return node;
   for (const child of node.children) {

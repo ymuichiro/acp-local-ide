@@ -44,6 +44,7 @@ const assets = new Map([
   ['/model.mjs', ['public/model.mjs', 'text/javascript']],
   ['/history.mjs', ['public/history.mjs', 'text/javascript']],
   ['/login.mjs', ['public/login.mjs', 'text/javascript']],
+  ['/vendor/notelligent-ui/notelligent-ui.mjs', ['public/vendor/notelligent-ui/notelligent-ui.mjs', 'text/javascript']],
   ['/markdown.mjs', ['public/markdown.mjs', 'text/javascript']],
   ['/message-content.mjs', ['public/message-content.mjs', 'text/javascript']],
   ['/media-recovery.mjs', ['public/media-recovery.mjs', 'text/javascript']],

@@ -3150,6 +3150,16 @@ async fn notelligent_style() -> impl IntoResponse {
     )
 }
 
+async fn notelligent_script() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        include_str!("../public/vendor/notelligent-ui/notelligent-ui.mjs"),
+    )
+}
+
 async fn git_review_script() -> impl IntoResponse {
     (
         [(
@@ -3501,6 +3511,10 @@ fn build_router(
         }
     };
     let routes = routes
+        .route(
+            "/vendor/notelligent-ui/notelligent-ui.mjs",
+            get(notelligent_script),
+        )
         .route("/commands.mjs", get(commands_script))
         .route("/form-composition.mjs", get(form_composition_script))
         .route("/elicitation.mjs", get(elicitation_script))
@@ -4415,6 +4429,10 @@ mod tests {
                 "/notelligent-ui.css",
                 include_str!("../public/vendor/notelligent-ui/notelligent-ui.css"),
             ),
+            (
+                "/vendor/notelligent-ui/notelligent-ui.mjs",
+                include_str!("../public/vendor/notelligent-ui/notelligent-ui.mjs"),
+            ),
             ("/git-review.mjs", include_str!("../public/git-review.mjs")),
             ("/activity.mjs", include_str!("../public/activity.mjs")),
             ("/commands.mjs", include_str!("../public/commands.mjs")),
@@ -4602,6 +4620,10 @@ mod tests {
         let app = router(Arc::new(Authentication::default()), 4317);
         for (path, expected) in [
             ("/login.mjs", include_str!("../public/login.mjs")),
+            (
+                "/vendor/notelligent-ui/notelligent-ui.mjs",
+                include_str!("../public/vendor/notelligent-ui/notelligent-ui.mjs"),
+            ),
             ("/history.mjs", include_str!("../public/history.mjs")),
             ("/markdown.mjs", include_str!("../public/markdown.mjs")),
             (

@@ -1,3 +1,11 @@
+import {
+  applyButton,
+  createIcon,
+  createButton,
+  inputProps,
+  openDialog as openNativeDialog,
+  closeDialog
+} from './vendor/notelligent-ui/notelligent-ui.mjs';
 import { createGitReview } from './git-review.mjs';
 import { sessionStatus, sessionIdentity, findSessionForReference } from './activity.mjs';
 import {
@@ -564,7 +572,7 @@ function el(tag, className = '', text) {
   modelResume.type = 'button';
   modelResume.hidden = true;
   $('resume-view').after(modelResume);
-  const resumeDialog = el('dialog', 'glass form-dialog');
+  const resumeDialog = el('dialog', 'glass form-dialog nui-dialog');
   resumeDialog.id = 'rust-resume-model-dialog';
   resumeDialog.setAttribute('aria-labelledby', 'rust-resume-model-title');
   const resumeForm = el('form');
@@ -575,16 +583,13 @@ function el(tag, className = '', text) {
   const resumeLabel = el('label', '', '起動時のモデル ID');
   resumeLabel.htmlFor = 'rust-resume-model-input';
   const resumeInput = el('input');
-  resumeInput.id = 'rust-resume-model-input';
+  Object.assign(resumeInput, inputProps({ id: 'rust-resume-model-input', required: true }));
   resumeInput.maxLength = 256;
   resumeInput.autocomplete = 'off';
   resumeInput.placeholder = '例: gpt-6-luna';
-  resumeInput.required = true;
-  const actions = el('div', 'dialog-actions'),
-    cancel = el('button', 'subtle', 'キャンセル'),
-    start = el('button', 'primary nui-button nui-button--primary', '再開');
-  cancel.type = 'button';
-  start.type = 'submit';
+  const actions = el('div', 'dialog-actions nui-dialog__actions'),
+    cancel = createButton(document, 'キャンセル', { variant: 'quiet', className: 'subtle' }),
+    start = createButton(document, '再開', { variant: 'primary', type: 'submit', className: 'primary' });
   actions.append(cancel, start);
   resumeForm.append(resumeTitle, resumeTarget, resumeLabel, resumeInput, actions);
   resumeDialog.append(resumeForm);
@@ -4042,20 +4047,10 @@ async function refreshRustNotifications(credential, current, append = false, not
   }
 }
 
+// Only the product-specific workspace switch and replay management need to retain an origin.
 const dialogRestores = new WeakMap();
 function showModal(dialog, restore) {
-  dialog.showModal();
-  if (!dialogRestores.has(dialog)) {
-    dialog.addEventListener('close', () => {
-      if (dialog.open) return;
-      const target = dialogRestores.get(dialog);
-      dialogRestores.set(dialog, null);
-      if (target?.isConnected && target.getClientRects().length && !target.closest('[inert]')) {
-        target.focus({ preventScroll: true });
-      }
-    });
-  }
-  dialogRestores.set(dialog, restore);
+  if (openNativeDialog(dialog, { trigger: restore })) dialogRestores.set(dialog, restore);
 }
 function openDialog(id) {
   const restore = floatingReturn ?? document.activeElement;
@@ -4074,7 +4069,7 @@ function renderWorkspace() {
   if (hideRailWorkspace && !trigger.disabled) {
     if (document.activeElement === railWorkspace) trigger.focus({ preventScroll: true });
     const dialog = $('workspace-dialog');
-    if (dialogRestores.get(dialog) === railWorkspace) dialogRestores.set(dialog, trigger);
+    if (dialog.open && dialogRestores.get(dialog) === railWorkspace) dialogRestores.set(dialog, trigger);
   }
   railWorkspace.hidden = hideRailWorkspace;
   $('new-settings').hidden = !!viewed();
@@ -5754,8 +5749,7 @@ function openManagedReplayLibrary() {
     rustManageReplay === management &&
     rustSavedHistoryCurrent(row);
   rustManageReplay = management;
-  dialogRestores.set(dialog, null);
-  dialog.close();
+  closeDialog(dialog);
   rustReplayLibrary.open({
     identity: historyIdentity(row),
     credential,
@@ -6043,7 +6037,7 @@ function openFloating(kind, trigger = null) {
     paletteCategory = 'all';
     $('palette-search').value = '';
     paletteCursor = 0;
-    panel.showModal();
+    openNativeDialog(panel, { trigger: null });
     renderPalette(false);
     $('palette-search').focus({ preventScroll: true });
   } else {
@@ -6094,7 +6088,7 @@ function closeFloating(restoreFocus = true) {
   $(floatingTriggers[kind]).setAttribute('aria-expanded', 'false');
   if (kind === 'palette') {
     panel.inert = true;
-    if (panel.open) panel.close();
+    closeDialog(panel);
   } else {
     panel.hidden = true;
     panel.inert = true;
@@ -6615,8 +6609,14 @@ $('resume-view').addEventListener(
 );
 $('load-older').addEventListener('click', guard(loadOlder));
 
-for (const button of document.querySelectorAll('[data-close]'))
-  button.addEventListener('click', () => $(button.dataset.close).close());
+for (const button of document.querySelectorAll('[data-close]')) {
+  if (button.classList.contains('icon')) {
+    applyButton(button, { variant: 'quiet', size: 'compact', className: 'nui-button--icon' });
+    // The existing title and accessible label describe this close action.
+    button.replaceChildren(createIcon(document, 'close'));
+  }
+  button.addEventListener('click', () => closeDialog($(button.dataset.close)));
+}
 $('settings-toggle').addEventListener('click', () => openDialog('settings-dialog'));
 sendShortcut.addEventListener('change', () => {
   try {
@@ -6667,7 +6667,23 @@ $('manage-dialog').addEventListener('close', () => {
 });
 rustReplayLibrary.dialog.addEventListener('close', restoreReplayManagement);
 $('workspace-dialog').addEventListener('close', () => {
-  if (!$('workspace-dialog').open) workspaceIntentGeneration++;
+  const dialog = $('workspace-dialog');
+  if (dialog.open) return;
+  workspaceIntentGeneration++;
+  // The rail workspace action disappears when the composer returns. Restore the replacement
+  // only when focus has nowhere useful to go, leaving later focus changes intact.
+  if (dialogRestores.get(dialog) === $('workspace-trigger')) {
+    const target = $('workspace-trigger');
+    const focused = document.activeElement;
+    if (
+      !target.disabled &&
+      target.getClientRects().length &&
+      (focused === document.body || focused === $('rail-workspace') || dialog.contains(focused))
+    ) {
+      target.focus({ preventScroll: true });
+    }
+  }
+  dialogRestores.delete(dialog);
 });
 $('workspace-path').addEventListener('input', () => {
   workspaceIntentGeneration++;

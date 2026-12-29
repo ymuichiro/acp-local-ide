@@ -17,6 +17,7 @@ INPUTS = (
     "public/app.mjs",
     "public/git-review.mjs",
     "public/vendor/notelligent-ui/notelligent-ui.css",
+    "public/vendor/notelligent-ui/notelligent-ui.mjs",
     "public/replay-comparison.mjs",
     "public/replay-library.mjs",
     "public/media-recovery.mjs",

@@ -1,6 +1,6 @@
 {
   "files": {
-    "includes": ["public/**/*.mjs", "dev-web/**/*.mjs", "test/**/*.mjs"]
+    "includes": ["public/**/*.mjs", "dev-web/**/*.mjs", "test/**/*.mjs", "!public/vendor/notelligent-ui/**"]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
   "javascript": { "formatter": { "trailingCommas": "none", "quoteStyle": "single" } },

@@ -17,8 +17,24 @@ const snapshot = {
 };
 const identity = { rowId: 1, agentProfileId: 'p', agentSessionId: 's' };
 class Element {
-  constructor(tag) {
+  constructor(tag, ownerDocument) {
+    this.ownerDocument = ownerDocument;
+    this.type = tag === 'button' ? 'submit' : '';
+    this.isConnected = true;
+    this.className = '';
+    this.classList = {
+      remove: (...classes) => {
+        this.className = this.className
+          .split(' ')
+          .filter((entry) => !classes.includes(entry))
+          .join(' ');
+      },
+      add: (...classes) => {
+        this.className = [...new Set([...this.className.split(' ').filter(Boolean), ...classes])].join(' ');
+      }
+    };
     this.tag = tag;
+    this.localName = tag;
     this.children = [];
     this.listeners = {};
     this.textContent = '';
@@ -34,13 +50,30 @@ class Element {
   addEventListener(name, callback) {
     (this.listeners[name] ??= []).push(callback);
   }
+  removeEventListener(name, listener) {
+    this.listeners[name] = (this.listeners[name] ?? []).filter((entry) => entry !== listener);
+  }
   fire(name) {
     for (const callback of this.listeners[name] ?? []) callback({ target: this });
   }
   click() {
     if (!this.disabled) this.fire('click');
   }
-  focus() {}
+  contains(element) {
+    return this === element || this.children.some((child) => child.contains(element));
+  }
+  matches(selector) {
+    return selector === ':disabled' && !!this.disabled;
+  }
+  closest() {
+    return null;
+  }
+  getClientRects() {
+    return this.isConnected ? [{}] : [];
+  }
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
   showModal() {
     this.open = true;
   }
@@ -50,7 +83,13 @@ class Element {
     this.fire('close');
   }
 }
-const makeDocument = () => ({ body: new Element('body'), createElement: (tag) => new Element(tag) });
+const makeDocument = () => {
+  const document = { defaultView: { getComputedStyle: () => ({ visibility: 'visible' }) } };
+  document.createElement = (tag) => new Element(tag, document);
+  document.body = document.createElement('body');
+  document.activeElement = document.body;
+  return document;
+};
 function find(node, predicate) {
   if (predicate(node)) return node;
   for (const child of node.children) {
@@ -65,7 +104,11 @@ const button = (root, label) => find(root, (node) => node.tag === 'button' && no
 test('replay confirmation presents literal text and resolves cancel, dismissal and acceptance once', async () => {
   const document = makeDocument(),
     confirmation = createReplayConfirmation({ document });
+  const trigger = document.createElement('button');
+  document.body.append(trigger);
+  trigger.focus();
   const cancelled = confirmation.ask('<untrusted>');
+  assert.equal(document.activeElement, button(confirmation.dialog, 'キャンセル'));
   assert.ok(find(confirmation.dialog, (node) => node.textContent === '<untrusted>'));
   assert.equal(
     find(confirmation.dialog, (node) => node.tag === 'untrusted'),
@@ -74,12 +117,23 @@ test('replay confirmation presents literal text and resolves cancel, dismissal a
   assert.equal(await confirmation.ask('overlap'), false);
   button(confirmation.dialog, 'キャンセル').click();
   assert.equal(await cancelled, false);
+  assert.equal(document.activeElement, trigger);
   const dismissed = confirmation.ask('again');
   confirmation.dialog.close();
   assert.equal(await dismissed, false);
   const accepted = confirmation.ask('confirm');
   button(confirmation.dialog, '続ける').click();
   assert.equal(await accepted, true);
+  const dismissedAfterAccept = confirmation.ask('cancel following acceptance');
+  confirmation.dialog.close();
+  assert.equal(await dismissedAfterAccept, false);
+  const laterFocus = document.createElement('input');
+  document.body.append(laterFocus);
+  const moved = confirmation.ask('another confirmation');
+  laterFocus.focus();
+  confirmation.dialog.close();
+  assert.equal(await moved, false);
+  assert.equal(document.activeElement, laterFocus);
 });
 
 test('saved replay metadata is bounded and uniquely identified', () => {

@@ -153,3 +153,211 @@
     outline-color: Highlight;
   }
 }
+
+/* Additional opt-in controls and surfaces. */
+:root {
+  --nui-success-text: #17643e;
+  --nui-warning-text: #805100;
+  --nui-danger-text: #aa2833;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --nui-success-text: #91dfae;
+    --nui-warning-text: #f0c678;
+    --nui-danger-text: #ff9fa7;
+  }
+}
+
+@supports (color: light-dark(black, white)) {
+  :root {
+    --nui-success-text: light-dark(#17643e, #91dfae);
+    --nui-warning-text: light-dark(#805100, #f0c678);
+    --nui-danger-text: light-dark(#aa2833, #ff9fa7);
+  }
+}
+
+.nui-button--secondary {
+  background: var(--nui-surface);
+  border-color: var(--nui-input-border, var(--nui-secondary-text));
+}
+
+.nui-button--secondary:not(:disabled):not([aria-disabled="true"]):hover {
+  background: var(--nui-selection);
+}
+
+.nui-button--quiet {
+  border-color: transparent;
+}
+
+.nui-button--destructive {
+  color: var(--nui-danger-text);
+  border-color: var(--nui-danger-text);
+}
+
+.nui-button--compact {
+  min-block-size: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.nui-button--large {
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+}
+
+.nui-button--icon {
+  aspect-ratio: 1;
+  padding: 0.375rem;
+}
+
+.nui-icon {
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  flex: none;
+}
+
+.nui-field {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+
+.nui-field__label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nui-field__description,
+.nui-field__error {
+  margin: 0;
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.nui-field__description {
+  color: var(--nui-secondary-text);
+}
+
+.nui-field__error {
+  color: var(--nui-danger-text);
+}
+
+.nui-input[aria-invalid="true"] {
+  border-color: var(--nui-danger-text);
+}
+
+.nui-status,
+.nui-badge {
+  box-sizing: border-box;
+  color: var(--nui-primary-text);
+  overflow-wrap: anywhere;
+}
+
+.nui-status {
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 2px solid currentColor;
+  background: var(--nui-surface);
+  border-radius: 0.375rem;
+  line-height: 1.5;
+}
+
+.nui-badge {
+  display: inline-block;
+  background: var(--nui-surface);
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.875em;
+  font-weight: 600;
+}
+
+.nui-tone--success { color: var(--nui-success-text); }
+.nui-tone--warning { color: var(--nui-warning-text); }
+.nui-tone--error { color: var(--nui-danger-text); }
+
+.nui-panel,
+.nui-floating,
+.nui-dialog {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  color: var(--nui-primary-text);
+  border: 1px solid var(--nui-surface-border, var(--nui-secondary-text));
+  border-radius: 0.75rem;
+}
+
+.nui-panel {
+  background: var(--nui-surface);
+  padding: 1rem;
+}
+
+.nui-floating,
+.nui-dialog {
+  background: var(--nui-background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+
+.nui-floating {
+  max-inline-size: calc(100vw - 2rem);
+  padding: 0.75rem;
+}
+
+.nui-dialog {
+  inline-size: min(32rem, calc(100vw - 2rem));
+  max-inline-size: calc(100vw - 2rem);
+  max-block-size: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+dialog.nui-dialog {
+  margin: auto;
+}
+
+dialog.nui-dialog::backdrop {
+  background: var(--nui-backdrop, rgb(0 0 0 / 45%));
+}
+
+.nui-dialog__header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.nui-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.nui-disclosure > summary {
+  cursor: pointer;
+  padding-block: 0.375rem;
+}
+
+:is(.nui-field, .nui-status, .nui-badge, .nui-panel, .nui-floating, .nui-dialog)[hidden] {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .nui-button--compact,
+  .nui-disclosure > summary {
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :is(.nui-panel, .nui-floating, .nui-dialog, .nui-button--secondary) {
+    border-color: var(--nui-primary-text);
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.nui-panel, .nui-floating, .nui-dialog, .nui-button--secondary, .nui-button--destructive) {
+    border-color: ButtonText;
+  }
+}

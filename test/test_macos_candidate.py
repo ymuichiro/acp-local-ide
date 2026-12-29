@@ -38,6 +38,7 @@ def fixture_binary(directory: Path) -> Path:
                 "public/style.css",
                 "public/git-review.mjs",
                 "public/vendor/notelligent-ui/notelligent-ui.css",
+                "public/vendor/notelligent-ui/notelligent-ui.mjs",
             )
         )
     )

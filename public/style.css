@@ -37,6 +37,8 @@
   --nui-surface: var(--control-hover);
   --nui-selection: var(--selected);
   --nui-focus-color: var(--focus);
+  --nui-input-border: var(--line-strong);
+  --nui-surface-border: var(--glass-edge);
   --nui-action: var(--action);
   --nui-on-action: var(--action-ink);
   /* Preserve the app's hue and white text contrast during interaction. */
@@ -72,6 +74,8 @@ textarea { resize: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 .panel { background: var(--surface); border: 0; border-radius: 0; }
 .icon { position: relative; display: inline-grid; align-items: center; justify-items: center; width: 34px; height: 34px; flex-shrink: 0; padding: 0; border: 1px solid transparent; border-radius: 9px; color: var(--muted); }
+.icon.nui-button { min-inline-size: 0; font-weight: inherit; padding: 0; }
+.icon .nui-icon { inline-size: 18px; block-size: 18px; }
 .icon:enabled:hover { background: color-mix(in srgb, var(--ink) 5.5%, transparent); border-color: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 .icon:enabled:active { background: color-mix(in srgb, var(--ink) 9%, transparent); border-color: color-mix(in srgb, var(--ink) 13%, transparent); }
 .primary { display: inline-flex; min-height: 36px; min-inline-size: 0; padding: 7px 16px; font-size: 13px; line-height: inherit; }
@@ -310,13 +314,15 @@ progress::-webkit-progress-value { background: var(--accent); }
 .diff-line.file { color: var(--ink); background: var(--control-hover); padding-top: 4px; padding-bottom: 4px; }
 .untracked-file { display: block; font: 12px/1.5 var(--mono); color: var(--ink); text-align: left; overflow-wrap: anywhere; padding: 7px 0; }
 dialog { width: min(470px, calc(100vw - 24px)); color: var(--ink); padding: 24px; }
-.dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.dialog-heading { align-items: center; gap: 0; margin-bottom: 18px; }
 .dialog-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .dialog-actions .primary, .dialog-actions .subtle { min-height: 36px; padding-block: 8px; border-radius: 10px; }
 dialog label:not(.check-label) { display: block; font-size: 12px; color: var(--muted); margin: 15px 0 7px; }
 dialog input:not([type=checkbox]), dialog select { width: 100%; min-height: 39px; background: var(--control); border: 1px solid var(--line-strong); }
+dialog .nui-input { border-radius: 11px; padding: 8px 11px; line-height: inherit; }
+.dialog-actions .nui-button--quiet { font-weight: inherit; }
 dialog input:focus, dialog select:focus { outline: 1px solid var(--focus); }
-.dialog-actions { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; margin-top: 25px; }
+.dialog-actions { gap: 9px; margin-top: 25px; }
 .check-label { display: flex; gap: 8px; align-items: center; margin-top: 17px; font-size: 12px; }
 .compact-form { padding: clamp(16px, 4vw, 22px); }
 .compact-form .dialog-heading { margin-bottom: 12px; }
@@ -491,8 +497,8 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .palette-item small { margin-left: auto; max-width: 36%; color: var(--muted); font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-item:not([aria-selected="true"]):hover { background-color: color-mix(in srgb, var(--ink) 5%, transparent); }
 .palette-item kbd { flex: none; color: var(--muted); font-size: 12px; }
-.form-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
-.form-dialog::backdrop { background: rgba(0,0,0,.16); }
+.form-dialog { --nui-backdrop: rgba(0,0,0,.16); inline-size: min(470px, calc(100vw - 24px)); max-inline-size: calc(100vw - 24px); max-block-size: calc(100dvh - 24px); }
+.replay-viewer.form-dialog { inline-size: min(760px, 94vw); }
 .form-dialog[open] { animation: surface-in .18s ease-out; }
 @keyframes surface-in { from { opacity: 0; transform: translateY(-4px) scale(.99); } to { opacity: 1; transform: none; } }
 
@@ -609,7 +615,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 
 /* Sign-in uses the same scrim as other dialogs. Only the panel blurs. */
 #login-dialog {
-  width: min(400px, calc(100vw - 24px));
+  inline-size: min(400px, calc(100vw - 24px));
   padding: clamp(18px, 5vw, 32px);
 }
 #login-form .dialog-heading { justify-content: flex-start; gap: 12px; margin-bottom: 24px; }
@@ -706,6 +712,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
   inset: auto;
   margin: 0;
   width: min(286px, calc(100dvw - 16px));
+  max-inline-size: calc(100dvw - 16px);
   max-height: min(360px, calc(100dvh - 64px));
   overflow-y: auto;
   overscroll-behavior: contain;

@@ -1,3 +1,4 @@
+import { openDialog, closeDialog } from './vendor/notelligent-ui/notelligent-ui.mjs';
 // A bounded, deliberately conservative view of ACP form elicitations.
 // The Rust backend remains authoritative and validates every answer again.
 import { visiblePermissionText } from './history.mjs';
@@ -597,7 +598,7 @@ export function createSetupElicitationManager({ document, dialog, container, ans
     available = false;
     for (const entry of entries.values()) entry.card.node.remove();
     entries.clear();
-    if (dialog.open) dialog.close();
+    closeDialog(dialog);
   };
   return {
     clear,
@@ -653,7 +654,7 @@ export function createSetupElicitationManager({ document, dialog, container, ans
         entries.set(request.id, { card, signature });
       }
       for (const entry of entries.values()) entry.card.setAvailable(true);
-      if (!dialog.open) dialog.showModal();
+      openDialog(dialog);
     }
   };
 }

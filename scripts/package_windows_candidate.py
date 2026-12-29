@@ -33,6 +33,7 @@ def package(
         "public/style.css",
         "public/git-review.mjs",
         "public/vendor/notelligent-ui/notelligent-ui.css",
+        "public/vendor/notelligent-ui/notelligent-ui.mjs",
     ):
         if read_regular(Path(name)) not in binary:
             raise ValueError(

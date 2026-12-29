@@ -52,7 +52,7 @@ test('only the selected shortcut sends', () => {
 });
 
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-const options = html.match(/<select id="send-shortcut">([\s\S]*?)<\/select>/)[1];
+const options = html.match(/<select id="send-shortcut"[^>]*>([\s\S]*?)<\/select>/)[1];
 
 function settings(client, saved) {
   const select = { value: '', options: [] };

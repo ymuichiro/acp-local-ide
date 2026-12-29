@@ -1,3 +1,4 @@
+import { openDialog, closeDialog, createButton } from './vendor/notelligent-ui/notelligent-ui.mjs';
 import { createReplayViewer } from './replay-viewer.mjs';
 import { fetchSavedReplay } from './history.mjs';
 
@@ -15,20 +16,18 @@ export function createReplayConfirmation({ document }) {
     return node;
   };
   const dialog = make('dialog');
-  dialog.className = 'glass form-dialog';
+  dialog.className = 'glass form-dialog nui-dialog';
   const title = make('h2', '操作の確認');
   title.id = `replay-confirmation-title-${++confirmationNumber}`;
   dialog.setAttribute('aria-labelledby', title.id);
   const message = make('p');
-  const cancel = make('button', 'キャンセル');
-  cancel.type = 'button';
-  const accept = make('button', '続ける');
-  accept.type = 'button';
+  const cancel = createButton(document, 'キャンセル', { variant: 'quiet', className: 'subtle' });
+  const accept = createButton(document, '続ける', { variant: 'primary', className: 'primary' });
   dialog.append(title, message, cancel, accept);
   document.body.append(dialog);
   let pending = null;
-  cancel.addEventListener('click', () => dialog.close('cancel'));
-  accept.addEventListener('click', () => dialog.close('accept'));
+  cancel.addEventListener('click', () => closeDialog(dialog, 'cancel'));
+  accept.addEventListener('click', () => closeDialog(dialog, 'accept'));
   dialog.addEventListener('close', () => {
     const resolve = pending;
     pending = null;
@@ -39,12 +38,10 @@ export function createReplayConfirmation({ document }) {
     ask(text) {
       if (pending || dialog.open) return Promise.resolve(false);
       message.textContent = text;
-      dialog.returnValue = 'cancel';
       return new Promise((resolve, reject) => {
         pending = resolve;
         try {
-          dialog.showModal();
-          cancel.focus();
+          openDialog(dialog, { initialFocus: cancel });
         } catch (error) {
           pending = null;
           reject(error);
@@ -151,7 +148,7 @@ export function createReplayLibrary({ document, request, confirm, download = def
     return node;
   };
   const dialog = make('dialog');
-  dialog.className = 'replay-viewer glass form-dialog';
+  dialog.className = 'replay-viewer glass form-dialog nui-dialog';
   const title = make('h2', '保存したエージェント再生');
   title.id = `replay-library-title-${++libraryNumber}`;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -170,7 +167,7 @@ export function createReplayLibrary({ document, request, confirm, download = def
   close.type = 'button';
   close.className = 'subtle';
   const actions = make('div');
-  actions.className = 'dialog-actions';
+  actions.className = 'dialog-actions nui-dialog__actions';
   actions.append(refresh, close);
   dialog.append(title, session, status, entries, actions);
   document.body.append(dialog);
@@ -206,7 +203,7 @@ export function createReplayLibrary({ document, request, confirm, download = def
   };
   const dismiss = () => {
     clear();
-    if (dialog.open) dialog.close();
+    closeDialog(dialog);
   };
   const setButtons = (candidate) => {
     refresh.disabled = candidate.busy;
@@ -394,7 +391,7 @@ export function createReplayLibrary({ document, request, confirm, download = def
       };
       session.textContent = sessionTitle;
       session.hidden = !sessionTitle;
-      dialog.showModal();
+      openDialog(dialog);
       close.focus();
       void load(view);
     },

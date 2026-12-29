@@ -205,8 +205,10 @@ test('string limits use Unicode code points and numeric limits remain finite', (
 });
 
 class Element {
-  constructor(tag) {
+  constructor(tag, ownerDocument) {
+    this.ownerDocument = ownerDocument;
     this.tag = tag;
+    this.localName = tag;
     this.children = [];
     this.listeners = {};
     this.textContent = '';
@@ -227,6 +229,9 @@ class Element {
   addEventListener(name, listener) {
     (this.listeners[name] ??= []).push(listener);
   }
+  removeEventListener(name, listener) {
+    this.listeners[name] = (this.listeners[name] ?? []).filter((entry) => entry !== listener);
+  }
   fire(name) {
     for (const listener of this.listeners[name] ?? []) listener({ target: this });
   }
@@ -239,9 +244,12 @@ class Element {
   }
   close() {
     this.open = false;
+    this.fire('close');
   }
 }
-const document = { createElement: (tag) => new Element(tag) };
+const document = { createElement: (tag) => new Element(tag, document) };
+document.body = document.createElement('body');
+document.activeElement = document.body;
 function find(node, predicate) {
   if (predicate(node)) return node;
   for (const child of node.children) {

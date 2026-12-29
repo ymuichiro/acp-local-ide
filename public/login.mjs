@@ -1,3 +1,4 @@
+import { openDialog, closeDialog } from './vendor/notelligent-ui/notelligent-ui.mjs';
 // Restrict every credential-bearing request to the HTTPS origin of this page.
 export function requestApi(path, options = {}, page = location, fetcher = fetch) {
   if (page.protocol !== 'https:' || typeof path !== 'string' || !path.startsWith('/api/'))
@@ -31,7 +32,7 @@ export function mountLogin({ document, onLogin, onLogout, onError }) {
     showError('');
     password.value = '';
     logout.hidden = true;
-    if (!dialog.open) dialog.showModal();
+    openDialog(dialog, { trigger: null });
   }
 
   dialog.addEventListener('cancel', (event) => event.preventDefault());
@@ -71,7 +72,7 @@ export function mountLogin({ document, onLogin, onLogout, onError }) {
       if (dialog.open && document.activeElement !== id) password.focus({ preventScroll: true });
       return;
     }
-    dialog.close();
+    closeDialog(dialog);
     logout.hidden = false;
     try {
       await onLogin(token);

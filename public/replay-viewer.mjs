@@ -1,3 +1,4 @@
+import { openDialog, closeDialog } from './vendor/notelligent-ui/notelligent-ui.mjs';
 // A bounded, read-only view of the current agent replay. It never reconciles
 // or modifies the application's saved history.
 const MAX_RECORDS = 8192,
@@ -116,7 +117,7 @@ export function createReplayViewer({ document, request, titleText = 'エージ�
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const dialog = make('dialog', 'replay-viewer glass form-dialog');
+  const dialog = make('dialog', 'replay-viewer glass form-dialog nui-dialog');
   const title = make('h2', '', titleText);
   title.id = `replay-viewer-title-${++viewerNumber}`;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -153,7 +154,7 @@ export function createReplayViewer({ document, request, titleText = 'エージ�
   };
   const dismiss = () => {
     clear();
-    if (dialog.open) dialog.close();
+    closeDialog(dialog);
   };
   const current = (candidate, generation) =>
     view === candidate && serial === generation && dialog.open && candidate.current();
@@ -244,7 +245,7 @@ export function createReplayViewer({ document, request, titleText = 'エージ�
         busy: false,
         controller: null
       };
-      dialog.showModal();
+      openDialog(dialog);
       close.focus();
       void load(view, 0, 'first');
     },

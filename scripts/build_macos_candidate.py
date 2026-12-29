@@ -43,6 +43,7 @@ def build(binary: Path, output: Path, cargo_about: str) -> None:
             "public/style.css",
             "public/git-review.mjs",
             "public/vendor/notelligent-ui/notelligent-ui.css",
+            "public/vendor/notelligent-ui/notelligent-ui.mjs",
         ):
             source.seek(0)
             if not binary_contains(source, (ROOT / name).read_bytes()):
